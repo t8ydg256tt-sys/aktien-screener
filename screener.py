@@ -16,6 +16,7 @@ import pandas as pd
 import analyse as an
 import bilanz
 import daten
+import maerkte as mk
 import prognose
 import regeln
 import saison
@@ -37,7 +38,7 @@ def region(t: str) -> str:
 
 
 # Manche Börsen notieren in Hundertsteln: Yahoo-Kürzel -> (Währung, Teiler)
-UNTEREINHEIT = {"GBp": ("GBP", 100), "GBX": ("GBP", 100), "ZAc": ("ZAR", 100), "ILA": ("ILS", 100)}
+UNTEREINHEIT = {"GBp": ("GBP", 100), "GBX": ("GBP", 100), "ZAc": ("ZAR", 100), "ILA": ("ILS", 100), "USX": ("USD", 100)}
 
 
 # Falls Yahoo keine Stammdaten liefert: Währung aus der Kürzel-Endung
@@ -99,7 +100,12 @@ def analysiere(cfg: dict, speicher) -> dict:
     if not ticker:
         raise RuntimeError("watchlist.txt enthält keine Aktien.")
     print(f"Lade Kurse für {len(ticker)} Aktien (der erste Start jeder Woche dauert einige Minuten) ...")
-    lang_roh = daten.kurse_lang(ticker + list(INDIZES) + [SP500_TR])
+    alles = daten.kurse_lang(ticker + list(INDIZES) + [SP500_TR] + [x for x in mk.WERTE if x not in ticker])
+    # Getrennte Kalender: Währungen werden auch an Börsenfeiertagen gehandelt
+    boerse = alles["Close"][ticker + list(INDIZES) + [SP500_TR]].dropna(how="all")
+    lang_roh = {f: d.loc[boerse.index, boerse.columns] for f, d in alles.items()}
+    offen = alles["Close"][list(mk.WERTE)].dropna(how="all").index
+    markt_roh = {f: d.loc[offen, list(mk.WERTE)] for f, d in alles.items()}
     ab = lang_roh["Close"].index[-1] - pd.DateOffset(years=10)
     k = {f: d[d.index >= ab] for f, d in lang_roh.items()}  # Signale und Backtest: 10 Jahre
     print("Lade Fundamentaldaten ...")
@@ -174,11 +180,13 @@ def analysiere(cfg: dict, speicher) -> dict:
         return regeln.pruefe(*(alt[f][ticker] for f in ("Close", "High", "Low")), markt_ok, cfg)
 
     regel = speicher("regeln", pruefe_regeln)
+    print("Werte Rohstoffe und Währungen aus ...")
+    markt = mk.werte_aus(markt_roh, lang[SP500_TR], cfg, speicher)
     for a in aktien:
         a["prognose"] = prog["aktien"][a["ticker"]]
     aktien.sort(key=lambda a: (REIHENFOLGE[a["signal"]], -(a["score"] if a["score"] == a["score"] else 0)))
 
-    waehrungen = sorted({a["waehrung"] for a in aktien} - {"EUR", ""})
+    waehrungen = sorted({a["waehrung"] for a in aktien + markt["werte"]} - {"EUR", ""})
     print("Lade Wechselkurse und rechne Backtest ...")
     fxv, etf = wechselkurse(waehrungen, close.index)
     fx = {w: float(fxv[w].iloc[-1]) for w in fxv}
@@ -186,6 +194,9 @@ def analysiere(cfg: dict, speicher) -> dict:
     heutige = {a["ticker"]: a for a in aktien}
     in_euro = pd.DataFrame({x: close[x] / fxv[a["waehrung"]] for x, a in heutige.items() if a["waehrung"] in fx},
                            index=close.index)
+    metalle = [m for m in markt["werte"] if m["gruppe"] == "Edelmetalle"]
+    mit_metall = in_euro.assign(**{m["ticker"]: markt_roh["Close"][m["ticker"]].reindex(close.index, method="ffill") / fxv["USD"]
+                                   for m in metalle})
     stand = close.index[-1].strftime("%d.%m.%Y")
     verlauf = protokolliere(stand, aktien)
     for x, w in bilanz.wechsel(verlauf).items():
@@ -193,13 +204,13 @@ def analysiere(cfg: dict, speicher) -> dict:
             heutige[x] |= dict(signal_seit=w["seit"], signal_vorher=w["vorher"])
 
     # Wochenrenditen, weil die Börsen nicht gleichzeitig geöffnet sind
-    woche = in_euro.iloc[-520:].resample("W").last().pct_change(fill_method=None)
+    woche = mit_metall.iloc[-520:].resample("W").last().pct_change(fill_method=None)
     korr = woche.corr(min_periods=52).round(2)
 
     return dict(
         erstellt=datetime.now().strftime("%d.%m.%Y %H:%M"), stand=stand,
         tage=[d.strftime("%d.%m.%Y") for d in close.index[-252:]], aktien=aktien, maerkte=maerkte,
-        fx=fx, ohne=ohne, pruefung=prog["pruefung"], saison=kal, regeln=regel,
+        fx=fx, ohne=ohne, pruefung=prog["pruefung"], saison=kal, regeln=regel, markt=markt,
         geprueft=speicher.stand["datum"], bilanz=bilanz.werte_aus(verlauf, in_euro, etf),
         # untere Dreiecksmatrix in Prozent, hält die Datei klein
         korr=dict(namen=list(korr), werte=[[None if v != v else round(v * 100) for v in z[:i]]
@@ -286,6 +297,10 @@ def main() -> None:
     for name, g in erg["saison"]["pruefung"].items():
         print(f"  Saisonmuster '{name}': historisch {g['versprochen']:.0%}, danach eingetreten {g['eingetreten']:.0%} "
               f"(alle Aktien im selben Zeitraum {g['alle']:.0%})")
+    for g, v in erg["markt"]["gruppen"].items():
+        t = v["trend"]
+        print(f"  {g}: Aufwärtstrend ging in {t['auf']['weiter'] or 0:.0%}, Abwärtstrend in {t['ab']['weiter'] or 0:.0%} der Monate weiter "
+              f"(gestiegen in allen Monaten: {t['alle_steigen'] or 0:.0%})")
     for name, v in (erg["regeln"] or {"varianten": {}})["varianten"].items():
         print(f"  Regeltest {name:7} {v['rendite']:6.1%} p. a.  Sharpe {v['sharpe']:.2f}  max. Verlust {v['max_verlust']:.0%}")
     print(f"\nDashboard: {ziel}")

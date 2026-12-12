@@ -6,3 +6,4 @@ app/
 dashboard.html
 depot*.json
 data/fundamental.json
+data/kurse.pkl

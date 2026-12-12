@@ -98,8 +98,8 @@ def analysiere(cfg: dict, speicher) -> dict:
     ticker = daten.watchlist()
     if not ticker:
         raise RuntimeError("watchlist.txt enthält keine Aktien.")
-    print(f"Lade Kurse für {len(ticker)} Aktien ...")
-    lang_roh = daten.kurse(ticker + list(INDIZES) + [SP500_TR], "25y")
+    print(f"Lade Kurse für {len(ticker)} Aktien (der erste Start jeder Woche dauert einige Minuten) ...")
+    lang_roh = daten.kurse_lang(ticker + list(INDIZES) + [SP500_TR])
     ab = lang_roh["Close"].index[-1] - pd.DateOffset(years=10)
     k = {f: d[d.index >= ab] for f, d in lang_roh.items()}  # Signale und Backtest: 10 Jahre
     print("Lade Fundamentaldaten ...")
@@ -143,8 +143,6 @@ def analysiere(cfg: dict, speicher) -> dict:
             tage_bis_zahlen=an.tage_bis(info.get("earningsTimestampStart"), heute),
             markt_schwach=schwach[heimatindex(x)])
         sig, aktion, warn = an.signal(a, cfg)
-        verlauf = close[x].iloc[-252:]
-        s50, s200 = close[x].rolling(50).mean().iloc[-252:], close[x].rolling(200).mean().iloc[-252:]
         aktien.append(a | dict(
             ticker=x, name=info.get("longName") or info.get("shortName") or x, region=reg,
             sektor=SEKTOREN.get(sektor[x], sektor[x]), waehrung=waehrung(x, info),
@@ -155,7 +153,8 @@ def analysiere(cfg: dict, speicher) -> dict:
             tag=float(k["Close"][x].dropna().pct_change().iloc[-1])  # eigene Handelstage, nicht die anderer Börsen
             , mom6=float(t["mom6"][x]),
             plan=an.plan(kurs, a["atr"], cfg) if sig != an.KEINE else None,
-            chart=[verlauf.tolist(), s50.tolist(), s200.tolist()]))
+            # 199 Tage Vorlauf, damit das Dashboard die 200-Tage-Linie selbst rechnen kann
+            chart=[float(f"{v:.5g}") for v in close[x].iloc[-451:]]))
     if not aktien:
         raise RuntimeError("Für keine Aktie gibt es Kurse. Bitte die Kürzel in watchlist.txt prüfen.")
     if fehlt := [n for i, n in INDIZES.items() if n not in {m["name"] for m in maerkte}]:
@@ -202,7 +201,9 @@ def analysiere(cfg: dict, speicher) -> dict:
         tage=[d.strftime("%d.%m.%Y") for d in close.index[-252:]], aktien=aktien, maerkte=maerkte,
         fx=fx, ohne=ohne, pruefung=prog["pruefung"], saison=kal, regeln=regel,
         geprueft=speicher.stand["datum"], bilanz=bilanz.werte_aus(verlauf, in_euro, etf),
-        korr=dict(namen=list(korr), werte=korr.to_numpy().tolist()),
+        # untere Dreiecksmatrix in Prozent, hält die Datei klein
+        korr=dict(namen=list(korr), werte=[[None if v != v else round(v * 100) for v in z[:i]]
+                                           for i, z in enumerate(korr.to_numpy().tolist())]),
         backtest=rechne_backtest(close, voll[SP500_TR], cfg), cfg=cfg)
 
 

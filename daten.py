@@ -13,6 +13,7 @@ ORDNER = Path(__file__).parent
 logging.getLogger("yfinance").setLevel(logging.CRITICAL)  # fehlende Kürzel meldet screener.py selbst
 CACHE = ORDNER / "data" / "fundamental.json"
 FUND_VERLAUF = ORDNER / "data" / "fundamental_verlauf.csv"
+KURS_CACHE = ORDNER / "data" / "kurse.pkl"
 PRUEF_CACHE = ORDNER / "data" / "pruefung.json"
 
 # Nur diese Felder werden gespeichert
@@ -20,6 +21,8 @@ FELDER = ["longName", "shortName", "sector", "currency", "financialCurrency", "f
           "trailingPE", "enterpriseToEbitda", "freeCashflow", "marketCap", "returnOnEquity",
           "profitMargins", "debtToEquity", "revenueGrowth", "earningsGrowth",
           "dividendYield", "earningsTimestampStart"]
+
+PAKET = 100  # Aktien je Abruf
 
 
 def watchlist() -> list[str]:
@@ -30,7 +33,14 @@ def watchlist() -> list[str]:
 def kurse(ticker: list[str], zeitraum: str = "10y") -> dict[str, pd.DataFrame]:
     """Bereinigte Kurse als Tabellen Close/High/Low (Zeilen: Tage, Spalten: Kürzel)."""
     def laden(namen):
-        return yf.download(namen, period=zeitraum, auto_adjust=True, progress=False, threads=8)
+        teile = []
+        for i in range(0, len(namen), PAKET):
+            d = yf.download(namen[i:i + PAKET], period=zeitraum, auto_adjust=True, progress=False, threads=8)
+            if d is not None and not d.empty:
+                teile.append(d[["Close", "High", "Low"]].astype("float64"))
+            if len(namen) > PAKET:
+                print(f"  {min(i + PAKET, len(namen))} von {len(namen)}", flush=True)
+        return pd.concat(teile, axis=1) if teile else None
 
     roh = laden(ticker)
     if roh is None or roh.empty:
@@ -43,6 +53,49 @@ def kurse(ticker: list[str], zeitraum: str = "10y") -> dict[str, pd.DataFrame]:
             roh = pd.concat([roh.drop(columns=leer, level=1, errors="ignore"), neu], axis=1)
     # Die Dividendenbereinigung erzeugt bei Yahoo weit zurück vereinzelt Kurse <= 0
     return {f: roh[f].reindex(columns=ticker).sort_index().where(lambda d: d > 0) for f in ("Close", "High", "Low")}
+
+
+def ergaenze(alt: dict, neu: dict) -> tuple[dict, list[str]]:
+    """Hängt neue Kurse an die gespeicherte Historie an.
+
+    Dividenden und Splits ändern die bereinigten Kurse rückwirkend um einen festen Faktor.
+    Er wird am ersten gemeinsamen Tag gemessen und auf die alte Historie angewendet.
+    Liefert auch die Aktien, für die das nicht ging und die komplett neu geladen werden müssen.
+    """
+    a, n = alt["Close"], neu["Close"]
+    gemeinsam = a.index.intersection(n.index)
+    beide = a.loc[gemeinsam].notna() & n.loc[gemeinsam].notna()
+    faktor, offen = {}, []
+    for x in a.columns:
+        tage = gemeinsam[beide[x]]
+        if len(tage):
+            faktor[x] = n.at[tage[0], x] / a.at[tage[0], x]
+        elif a[x].notna().any() or n[x].notna().any():
+            offen.append(x)
+    f = pd.Series(faktor, dtype=float).reindex(a.columns).fillna(1.0)
+    return {k: pd.concat([alt[k][alt[k].index < n.index[0]] * f, neu[k]]) for k in alt}, offen
+
+
+def kurse_lang(ticker: list[str]) -> dict[str, pd.DataFrame]:
+    """25 Jahre Historie: einmal pro Woche komplett, sonst nur der letzte Monat neu."""
+    schluessel = (time.strftime("%G-%V"), tuple(ticker))
+    try:
+        stand = pd.read_pickle(KURS_CACHE)
+        if stand["schluessel"] == schluessel:
+            alt = {k: d.astype("float64") for k, d in stand["kurse"].items()}
+            k, offen = ergaenze(alt, kurse(ticker, "1mo"))
+            if not offen:
+                return k
+            if len(offen) <= PAKET:
+                voll = kurse(offen, "25y")
+                return {f: d.drop(columns=offen).join(voll[f]).reindex(columns=ticker) for f, d in k.items()}
+    except Exception as e:  # fehlender oder beschädigter Speicher: einfach neu laden
+        if not isinstance(e, FileNotFoundError):
+            print("  Kursspeicher nicht nutzbar, lade alles neu.")
+    k = kurse(ticker, "25y")
+    KURS_CACHE.parent.mkdir(exist_ok=True)
+    pd.to_pickle({"schluessel": schluessel, "kurse": {f: d.astype("float32") for f, d in k.items()}}, KURS_CACHE)
+    return k
 
 
 def fundamentaldaten(ticker: list[str], max_alter_h: float) -> dict[str, dict]:
@@ -81,9 +134,10 @@ def sammle_fundamentaldaten(cache: dict, pfad: Path = FUND_VERLAUF) -> None:
     neu = pd.DataFrame([{"datum": time.strftime("%Y-%m-%d", time.localtime(i["_zeit"])), "ticker": t}
                         | {f: i.get(f) for f in spalten[2:]} for t, i in cache.items()], columns=spalten)
     if pfad.exists():
-        alt = pd.read_csv(pfad, usecols=["datum", "ticker"], dtype=str)
-        bekannt = set(zip(alt.datum, alt.ticker))
-        neu = neu[[(d, t) not in bekannt for d, t in zip(neu.datum, neu.ticker)]]
+        # Höchstens ein Stand je Aktie und Woche, die Zahlen ändern sich nur quartalsweise
+        letzte = pd.to_datetime(pd.read_csv(pfad, usecols=["datum", "ticker"]).groupby("ticker").datum.max())
+        abstand = pd.to_datetime(neu.datum) - neu.ticker.map(letzte)
+        neu = neu[abstand.isna() | (abstand >= pd.Timedelta(days=6))]
     if len(neu):
         neu.to_csv(pfad, mode="a", header=not pfad.exists(), index=False)
 

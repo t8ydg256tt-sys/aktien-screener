@@ -60,7 +60,8 @@ def test_fundamentaldaten_werden_nicht_doppelt_gesammelt(tmp_path):
     p = tmp_path / "f.csv"
     daten.sammle_fundamentaldaten({"X": {"_zeit": 1e9, "forwardPE": 10}}, p)
     daten.sammle_fundamentaldaten({"X": {"_zeit": 1e9, "forwardPE": 10}}, p)
-    daten.sammle_fundamentaldaten({"X": {"_zeit": 1e9 + 2e5, "forwardPE": 12}}, p)
+    daten.sammle_fundamentaldaten({"X": {"_zeit": 1e9 + 2e5, "forwardPE": 11}}, p)
+    daten.sammle_fundamentaldaten({"X": {"_zeit": 1e9 + 7e5, "forwardPE": 12}}, p)
     assert pd.read_csv(p).forwardPE.tolist() == [10, 12]
 
 
@@ -93,3 +94,17 @@ def test_pence_werden_in_euro_umgerechnet(monkeypatch):
     monkeypatch.setattr(daten, "kurse", lambda t, z: {"Close": pd.DataFrame({x: [0.8, 0.8, 0.8] for x in t}, index=i)})
     fx, _ = screener.wechselkurse(["GBp"], i)
     assert fx["GBp"].iloc[-1] == pytest.approx(80) and fx["EUR"].iloc[-1] == 1
+
+
+def test_kursspeicher_rechnet_split_und_dividende_zurueck():
+    i = pd.bdate_range("2024-01-01", periods=6)
+    alt = pd.DataFrame({"S": [100.0, 102, 104, 106, np.nan, np.nan], "N": [10.0, 11, 12, 13, np.nan, np.nan]}, index=i)[:4]
+    neu = pd.DataFrame({"S": [52.0, 53, 54, 55], "N": [12.0, 13, 14, 15]}, index=i[2:])
+    k, offen = daten.ergaenze({"Close": alt}, {"Close": neu})
+    assert not offen and k["Close"].S.tolist() == [50, 51, 52, 53, 54, 55] and k["Close"].N.tolist() == [10, 11, 12, 13, 14, 15]
+
+
+def test_kursspeicher_meldet_aktien_ohne_ueberschneidung():
+    i = pd.bdate_range("2024-01-01", periods=4)
+    alt, neu = pd.DataFrame({"X": [1.0, 2]}, index=i[:2]), pd.DataFrame({"X": [3.0, 4]}, index=i[2:])
+    assert daten.ergaenze({"Close": alt}, {"Close": neu})[1] == ["X"]

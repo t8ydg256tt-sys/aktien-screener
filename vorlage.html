@@ -127,6 +127,7 @@ body.offen #zurueck{display:block;position:fixed;z-index:11;left:0;right:0;top:0
 <p class="leise breit" style="margin-top:12px" id="sfuss"></p>
 </div>
 <div id="b-aktien" role="tabpanel" aria-labelledby="t-aktien">
+<p class="karte" id="warnung" style="padding:12px 16px;margin-bottom:12px" hidden></p>
 <div class="filter" id="filter"></div>
 <div class="raster">
   <div class="karte liste"><table><thead><tr id="kopfzeile"></tr></thead><tbody id="zeilen"></tbody></table><p id="leer" class="leise" style="padding:18px" hidden>Keine Aktie passt zu diesen Filtern.</p></div>
@@ -249,10 +250,15 @@ function pruefung() {
   <p class="leise breit" style="margin-top:12px">Geprüft für ${v.von} bis ${v.bis}. Für jedes Jahr lernte das Modell nur aus früheren Jahren. Vorteil heißt: um so viel Prozent kleiner war der Prognosefehler als beim Durchschnitt (Brier-Score), ein Minus bedeutet schlechter. Als nutzbar gilt die Richtung nur bei einem Vorteil, der in mindestens 60 % der Jahre auftritt und klar über Zufall liegt. Die Fälle überschneiden sich zeitlich, es sind also weit weniger unabhängige Beobachtungen als die Fallzahl vermuten lässt. Die Watchlist besteht aus heutigen Gewinnern, darum sind die Chancen auf steigende Kurse eher zu hoch angesetzt. Nachrichten und Quartalszahlen kennt das Modell nicht.</p>`;
 }
 
+// Gleitender Durchschnitt über die letzten n Tage, für die angezeigten 252 Tage
+function schnitt(w, n) { const aus = []; let s = 0, gut = 0;
+  w.forEach((v, i) => { if (v != null) { s += v; gut++; } if (i >= n && w[i - n] != null) { s -= w[i - n]; gut--; } aus.push(gut === n ? s / n : null); });
+  return aus.slice(-D.tage.length); }
+
 // ---------- Detailansicht ----------
 function detail() {
   const a = D.aktien.find(x => x.ticker === zustand.wahl); if (!a) return;
-  const reihen = ["Kurs", "50-Tage-Linie", "200-Tage-Linie"].map((name, i) => ({name, farbe: FARBEN[i], werte: a.chart[i]}));
+  const reihen = ["Kurs", "50-Tage-Linie", "200-Tage-Linie"].map((name, i) => ({name, farbe: FARBEN[i], werte: schnitt(a.chart, [1, 50, 200][i])}));
   const meter = (n, v) => `<div class="meter"><span>${n}</span><div><i style="width:${v ?? 0}%"></i></div><b>${num(v, 0)}</b></div>`;
   const kz = [["KGV (erwartet)", a.kz.kgv == null ? "Verlust / k. A." : num(a.kz.kgv, 1)], ["EV/EBITDA", num(a.kz.ev_ebitda, 1)], ["Cashflow-Rendite", pctO(a.kz.fcf_rendite)], ["Eigenkapitalrendite", pctO(a.kz.roe)], ["Gewinnmarge", pctO(a.kz.marge)], ["Schulden / Eigenkapital", a.kz.verschuldung == null ? "–" : num(a.kz.verschuldung, 0) + " %"], ["Umsatzwachstum", pct(a.kz.umsatzwachstum)], ["Gewinnwachstum", pct(a.kz.gewinnwachstum)], ["Dividendenrendite", a.dividende == null ? "–" : num(a.dividende, 1) + " %"], ["RSI (14 Tage)", num(a.rsi, 0)], ["Schwankung pro Jahr", pctO(a.vola, 0)], ["Quartalszahlen", a.tage_bis_zahlen == null ? "–" : `in ${a.tage_bis_zahlen} Tagen`]];
   const mitPlan = a.plan && a.signal !== "Meiden", w = a.waehrung;
@@ -278,10 +284,12 @@ function detail() {
 }
 
 // ---------- Backtest ----------
+function warnung() { const b = D.backtest; if (!b) return; const [s, w] = b.reihen; if (s.rendite >= w.rendite - .02) return;
+  $("warnung").innerHTML = `<b>Vorsicht:</b> Aktien mit hoher Technik-Punktzahl brachten im Test nur ${pctO(s.rendite)} pro Jahr, der Durchschnitt aller Aktien ${pctO(w.rendite)}. „Kriterien erfüllt“ ist deshalb kein Kaufsignal.`; $("warnung").hidden = false; }
 function backtest() {
   const b = D.backtest; if (!b) { $("backtest").innerHTML = "<h2>Backtest</h2><p>Zu wenig Historie für einen Backtest.</p>"; return; }
   const r = b.reihen.map((x, i) => ({...x, farbe: FARBEN[i]})), [s, w] = r, besser = s.rendite > w.rendite && s.sharpe > w.sharpe;
-  $("backtest").innerHTML = `<h2>${besser ? "Backtest: Die technische Auswahl lag vor der Watchlist" : "Backtest: Die technische Auswahl brachte keinen klaren Vorteil"}</h2>
+  $("backtest").innerHTML = `<h2>${besser ? "Backtest: Die technische Auswahl lag vor der Watchlist" : s.rendite < w.rendite - .02 ? "Backtest: Die technische Auswahl war schlechter als der Durchschnitt" : "Backtest: Die technische Auswahl brachte keinen klaren Vorteil"}</h2>
   <p class="breit">Monatlich die ${D.cfg.backtest_positionen} technisch stärksten Aktien, nach ${num(D.cfg.backtest_kosten_pro_umsatz * 100, 1)} % Kosten je Umsatz: ${pctO(s.rendite)} pro Jahr. Alle Aktien der Watchlist zu gleichen Teilen: ${pctO(w.rendite)} pro Jahr.</p>
   <div class="bt"><div>${legende(r)}<div id="btchart"></div><p class="leise">Wert von 100 zu Beginn, Dividenden eingerechnet</p></div>
   <div><div class="rahmen"><table><thead><tr>${["", "Pro Jahr", "Sharpe", "Größter Verlust"].map(t => `<th style="padding:8px 12px">${t}</th>`).join("")}</tr></thead><tbody>${r.map(x => `<tr><td>${esc(x.name)}</td><td>${pctO(x.rendite)}</td><td>${num(x.sharpe)}</td><td>${pctO(x.max_verlust, 0)}</td></tr>`).join("")}</tbody></table></div>
@@ -378,7 +386,7 @@ function depotZeigen() {
   klumpen(ok, W);
 }
 const kIdx = Object.fromEntries(D.korr.namen.map((n, i) => [n, i]));
-const korr = (x, y) => x === y ? 1 : D.korr.werte[kIdx[x]]?.[kIdx[y]] ?? null;
+const korr = (x, y) => { if (x === y) return 1; const i = kIdx[x], j = kIdx[y], v = D.korr.werte[Math.max(i, j)]?.[Math.min(i, j)]; return v == null ? null : v / 100; };
 function klumpen(ok, W) {
   $("dklumpen").hidden = !W; if (!W) return;
   const c = D.cfg, summe = f => { const m = new Map(); for (const x of ok) m.set(f(x), (m.get(f(x)) ?? 0) + x.wert / W); return [...m].sort((a, b) => b[1] - a[1]); };
@@ -411,7 +419,7 @@ $("dladen").onclick = () => $("ddatei").click();
 $("ddatei").onchange = async e => { const d = e.target.files[0]; e.target.value = ""; if (!d) return;
   try { const n = JSON.parse(await d.text()); if (!Array.isArray(n) || !n.every(gueltig)) throw 0; if (depot.length && !confirm("Aktuelles Depot durch die Sicherung ersetzen?")) return; depot = n; depotSpeichern(); } catch { $("dfehler").textContent = "Diese Datei ist keine gültige Depot-Sicherung."; } };
 
-liste(); detail(); pruefung(); backtest(); regeln(); saisonStart(); bilanz(); depotZeigen();
+warnung(); liste(); detail(); pruefung(); backtest(); regeln(); saisonStart(); bilanz(); depotZeigen();
 let t; let breite = innerWidth; addEventListener("resize", () => { if (innerWidth === breite) return; breite = innerWidth; clearTimeout(t); t = setTimeout(() => { if ($("b-aktien").hidden) return; detail(); backtest(); }, 150); });
 </script>
 </body>

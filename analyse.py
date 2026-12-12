@@ -127,40 +127,37 @@ def fundamental(roh: pd.DataFrame, sektor: pd.Series) -> pd.DataFrame:
 # ---------- Signal ----------
 
 def signal(a: dict, cfg: dict) -> tuple[str, str, list[str]]:
-    """Liefert (Signal, Handlungsempfehlung, Warnhinweise) nach festen Regeln."""
-    kurs, sma50, sma200 = a["kurs"], a["sma50"], a["sma200"]
-    if any(math.isnan(x) for x in (a["technik"], sma200, a["atr"])):
+    """Liefert (Signal, Handlungsempfehlung, Hinweise) nach festen Regeln.
+
+    Über das Signal entscheidet nur die Fundamental-Punktzahl. Kursverlauf und Trend erscheinen
+    als Hinweis, weil die technische Auswahl im Backtest schlechter war als der Durchschnitt.
+    """
+    kurs, sma50, sma200, score = a["kurs"], a["sma50"], a["sma200"], a["score"]
+    if math.isnan(sma200) or math.isnan(a["atr"]):
         return KEINE, "Zu wenig Kurshistorie für eine Bewertung.", []
 
     warn = []
-    ueberhitzt = a["rsi"] > cfg["rsi_ueberhitzt"]
-    gestreckt = kurs > sma50 + cfg["max_abstand_sma50_in_atr"] * a["atr"]
     tage = a["tage_bis_zahlen"]
     zahlen_nah = tage is not None and 0 <= tage <= cfg["tage_vor_quartalszahlen"]
-    if ueberhitzt:
-        warn.append(f"RSI {a['rsi']:.0f}: kurzfristig überhitzt")
-    if gestreckt:
+    if kurs < sma200 and sma50 < sma200:
+        warn.append(f"Abwärtstrend: Kurs {1 - kurs / sma200:.0%} unter der 200-Tage-Linie")
+    if a["rsi"] > cfg["rsi_ueberhitzt"]:
+        warn.append(f"RSI {a['rsi']:.0f}: kurzfristig stark gestiegen")
+    if kurs > sma50 + cfg["max_abstand_sma50_in_atr"] * a["atr"]:
         warn.append("Kurs weit über der 50-Tage-Linie")
     if zahlen_nah:
         warn.append(f"Quartalszahlen in {tage} Tagen" if tage > 1 else
                     ("Quartalszahlen morgen" if tage == 1 else "Quartalszahlen heute"))
     if a["markt_schwach"]:
         warn.append("Gesamtmarkt unter der 200-Tage-Linie")
-    if math.isnan(a["fundamental"]):
-        warn.append("Fundamentaldaten unvollständig")
 
-    score = a["score"]
-    abwaerts = kurs < sma200 and sma50 < sma200
-    if score < cfg["schwelle_meiden"] or (abwaerts and score < cfg["schwelle_meiden"] + 10):
+    if math.isnan(score):
+        return KEINE, "Zu wenig Fundamentaldaten für eine Bewertung.", warn
+    if score < cfg["schwelle_meiden"]:
         return MEIDEN, "Kein Neukauf. Wer die Aktie hält, sollte die Position überprüfen.", warn
-
-    stark = (score >= cfg["schwelle_kauf"] and kurs > sma200
-             and a["fundamental"] >= cfg["min_fundamental_fuer_kauf"])  # NaN -> False
-    if stark:
+    if score >= cfg["schwelle_kauf"]:
         if zahlen_nah:
             return WARTEN, "Quartalszahlen abwarten, danach neu bewerten.", warn
-        if ueberhitzt or gestreckt:
-            return WARTEN, "Stark, aber heiß gelaufen. Rücksetzer Richtung 50-Tage-Linie abwarten.", warn
         if a["markt_schwach"] and cfg["marktfilter_blockiert"]:
             return WARTEN, "Aktie stark, Gesamtmarkt schwach. Warten, bis der Index die 200-Tage-Linie zurückerobert.", warn
         return KAUF, ("Wer kaufen will: Limit-Order in der Einstiegszone, "

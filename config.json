@@ -1,9 +1,6 @@
 {
-  "gewicht_technik": 0.5,
-  "gewicht_fundamental": 0.5,
   "schwelle_kauf": 65,
   "schwelle_meiden": 35,
-  "min_fundamental_fuer_kauf": 50,
   "rsi_ueberhitzt": 72,
   "max_abstand_sma50_in_atr": 4.0,
   "tage_vor_quartalszahlen": 7,

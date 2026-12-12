@@ -76,12 +76,7 @@ def sauber(x):
 
 def gruende(a: dict, f: dict) -> list[str]:
     """Die wichtigsten Argumente dafür (+) und dagegen (-) in Klartext."""
-    g = [("+" if a["kurs"] > a["sma200"] else "-") +
-         f"Kurs {abs(a['kurs'] / a['sma200'] - 1):.0%} {'über' if a['kurs'] > a['sma200'] else 'unter'} der 200-Tage-Linie"]
-    if a["momentum"] >= 70:
-        g.append(f"+Momentum stärker als bei {min(a['momentum'], 99):.0f} % der Watchlist")
-    elif a["momentum"] <= 30:
-        g.append("-Schwaches Momentum im Vergleich zur Watchlist")
+    g = []
     texte = {"Bewertung": ("Günstig bewertet", "Teuer bewertet"),
              "Qualität": ("Hohe Rentabilität und solide Bilanz", "Schwache Rentabilität oder hohe Schulden"),
              "Wachstum": ("Überdurchschnittliches Wachstum", "Schwaches Wachstum")}
@@ -138,13 +133,10 @@ def analysiere(cfg: dict, speicher) -> dict:
             ohne.append(x)
             continue
         reg, info = region(x), infos[x]
-        tech, fs = float(t["score"][x]), float(fund["score"][x])
-        gt, gf = cfg["gewicht_technik"], cfg["gewicht_fundamental"]
-        score = tech if math.isnan(fs) else (gt * tech + gf * fs) / (gt + gf)
         a = dict(
-            kurs=kurs, technik=tech, fundamental=fs, score=score,
+            kurs=kurs, score=float(fund["score"][x]),
             sma50=float(t["sma50"][x]), sma200=float(t["sma200"][x]),
-            momentum=float(t["momentum"][x]), vola=float(t["vola"][x]),
+            vola=float(t["vola"][x]),
             rsi=an.rsi(k["Close"][x]), atr=an.atr(k["High"][x], k["Low"][x], k["Close"][x]),
             tage_bis_zahlen=an.tage_bis(info.get("earningsTimestampStart"), heute),
             markt_schwach=schwach[heimatindex(x)])
@@ -152,13 +144,13 @@ def analysiere(cfg: dict, speicher) -> dict:
         aktien.append(a | dict(
             ticker=x, name=info.get("longName") or info.get("shortName") or x, region=reg,
             sektor=SEKTOREN.get(sektor[x], sektor[x]), waehrung=waehrung(x, info),
-            signal=sig, aktion=aktion, warnungen=warn, gruende=gruende(a, fund.loc[x]) if sig != an.KEINE else [],
+            signal=sig, aktion=aktion, warnungen=warn, gruende=gruende(a, fund.loc[x]),
             teil={g: float(fund[g][x]) for g in an.GRUPPEN},
             kz={n: float(v) for n, v in roh.loc[x].items()},
             dividende=an._zahl(info.get("dividendYield")),
             tag=float(k["Close"][x].dropna().pct_change().iloc[-1])  # eigene Handelstage, nicht die anderer Börsen
             , mom6=float(t["mom6"][x]),
-            plan=an.plan(kurs, a["atr"], cfg) if sig != an.KEINE else None,
+            plan=an.plan(kurs, a["atr"], cfg) if math.isfinite(a["atr"]) else None,
             # 199 Tage Vorlauf, damit das Dashboard die 200-Tage-Linie selbst rechnen kann
             chart=[float(f"{v:.5g}") for v in close[x].iloc[-451:]]))
     if not aktien:
@@ -258,6 +250,8 @@ def schreibe_app(html: str, ordner: Path, erg: dict) -> None:
     """Webseite, die sich am Handy als App installieren lässt."""
     if len(erg["ohne"]) > 0.3 * (len(erg["ohne"]) + len(erg["aktien"])):
         raise RuntimeError("Zu viele Aktien ohne Kurse. Die App behält den letzten guten Stand.")
+    if sum(a["signal"] == an.KEINE for a in erg["aktien"]) > 0.3 * len(erg["aktien"]):
+        raise RuntimeError("Zu viele Aktien ohne Fundamentaldaten. Die App behält den letzten guten Stand.")
     shutil.copytree(daten.ORDNER / "app_vorlage", ordner, dirs_exist_ok=True)
     (ordner / "index.html").write_text(html.replace("<!--APP-->", APP_KOPF), encoding="utf-8")
 

@@ -88,7 +88,7 @@ header{gap:10px}.maerkte{gap:16px;flex-wrap:nowrap;overflow-x:auto;scrollbar-wid
 .filter{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:3px}.filter>*{flex:none}
 input,select{font-size:16px}
 .liste{max-height:none;overflow:visible}.liste th{position:static}
-.liste th:nth-child(4),.liste td:nth-child(4),.liste th:nth-child(5),.liste td:nth-child(5),.liste th:nth-child(6),.liste td:nth-child(6),.liste th:nth-child(8),.liste td:nth-child(8){display:none}
+.liste th:nth-child(4),.liste td:nth-child(4),.liste th:nth-child(6),.liste td:nth-child(6){display:none}
 .liste td,.liste th button{padding-left:8px;padding-right:8px}.liste td .name{max-width:108px}.liste tr>:first-child{padding-left:12px}
 .liste .sig{white-space:normal;line-height:1.25;text-align:left}
 #skopf{display:none}#b-saison table:has(#szeilen),#szeilen,#szeilen tr.auf,#szeilen tr.auf td{display:block}
@@ -170,7 +170,7 @@ $("design").onchange = e => { const t = e.target.value; if (t === "auto") delete
 
 // ---------- Liste ----------
 const zustand = {signal: "", region: "", sektor: "", suche: "", spalte: "signal", ab: false, wahl: D.aktien[0]?.ticker};
-const SPALTEN = [["ticker", "Aktie"], ["signal", "Signal"], ["score", "Punkte"], ["technik", "Technik"], ["fundamental", "Fundamental"], ["kurs", "Kurs"], ["tag", "Tag"], ["mom6", "6 Monate"]];
+const SPALTEN = [["ticker", "Aktie"], ["signal", "Signal"], ["score", "Punkte"], ["kurs", "Kurs"], ["tag", "Tag"], ["mom6", "6 Monate"]];
 const anzahl = s => D.aktien.filter(a => a.signal === s).length;
 const optionen = (feld, alle) => `<option value="">${alle}</option>` + [...new Set(D.aktien.map(a => a[feld]))].sort().map(v => `<option>${esc(v)}</option>`).join("");
 $("filter").innerHTML = `<button data-s="" aria-pressed="true">Alle ${D.aktien.length}</button>` +
@@ -190,7 +190,7 @@ function liste() {
     if (x == null || y == null) return (x == null) - (y == null);
     return (typeof x === "string" ? x.localeCompare(y) : x - y) * (z.ab ? -1 : 1) || b.score - a.score; });
   $("kopfzeile").innerHTML = SPALTEN.map(([k, t]) => `<th ${k === z.spalte ? `aria-sort="${z.ab ? "descending" : "ascending"}"` : ""}><button data-sp="${k}">${t}${k === z.spalte ? (z.ab ? " ↓" : " ↑") : ""}</button></th>`).join("");
-  $("zeilen").innerHTML = r.map(a => `<tr tabindex="0" data-t="${esc(a.ticker)}" aria-selected="${a.ticker === z.wahl}"><td><b>${esc(a.ticker)}</b><span class="name">${esc(a.name)}</span></td><td>${sig(a.signal)}</td><td><b>${num(a.score, 0)}</b></td><td>${num(a.technik, 0)}</td><td>${num(a.fundamental, 0)}</td><td>${geld(a.kurs, a.waehrung)}</td><td class="${ri(a.tag)}">${pct(a.tag)}</td><td class="${ri(a.mom6)}">${pct(a.mom6)}</td></tr>`).join("");
+  $("zeilen").innerHTML = r.map(a => `<tr tabindex="0" data-t="${esc(a.ticker)}" aria-selected="${a.ticker === z.wahl}"><td><b>${esc(a.ticker)}</b><span class="name">${esc(a.name)}</span></td><td>${sig(a.signal)}</td><td><b>${num(a.score, 0)}</b></td><td>${geld(a.kurs, a.waehrung)}</td><td class="${ri(a.tag)}">${pct(a.tag)}</td><td class="${ri(a.mom6)}">${pct(a.mom6)}</td></tr>`).join("");
   $("leer").hidden = r.length > 0;
 }
 function waehle(tr) { zustand.wahl = tr.dataset.t; for (const x of $("zeilen").children) x.setAttribute("aria-selected", x === tr);
@@ -276,7 +276,7 @@ function detail() {
   ${legende(reihen)}<div id="kurschart"></div>
   ${mitPlan ? `<h3>${a.signal === "Kriterien erfüllt" ? "Handelsplan" : "Marken auf Basis des aktuellen Kurses"}</h3><div class="plan"><div><span>Einstiegszone</span><b>${num(a.plan.einstieg_von)}–${geld(a.plan.einstieg_bis, w)}</b></div><div><span>${D.cfg.stop_empfehlen ? "Stop-Loss" : "Risikomarke (Stop)"}</span><b>${geld(a.plan.stop, w)}</b> ${pct(a.plan.stop / a.kurs - 1)}</div><div><span>Gewinnmarke</span><b>${geld(a.plan.ziel, w)}</b> ${pct(a.plan.ziel / a.kurs - 1)}</div></div>` : ""}
   ${a.signal === "Kriterien erfüllt" ? `<h3>Positionsgröße</h3><div class="rechner"><label>Depotwert in €<input id="depot" type="number" min="0" step="500"></label><label>Risiko je Trade in %<input id="risiko" type="number" min="0.1" max="10" step="0.1"></label><label>Max. Anteil in %<input id="anteil" type="number" min="1" max="100"></label></div><p id="groesse" style="margin-top:8px"></p>` : ""}
-  <h3>Punkte im Vergleich zur Watchlist (0–100)</h3>${meter("Technik", a.technik)}${Object.entries(a.teil).map(([n, v]) => meter(n, v)).join("")}
+  <h3>Punkte im Vergleich zur Watchlist (0–100)</h3>${meter("Gesamt", a.score)}${Object.entries(a.teil).map(([n, v]) => meter(n, v)).join("")}
   <h3>Kennzahlen</h3><div class="kz">${kz.map(([n, v]) => `<div><span>${n}</span>${v}</div>`).join("")}</div>`;
   linien($("kurschart"), D.tage, reihen, {format: v => geld(v, w), label: `Kursverlauf ${a.name}, 12 Monate`});
   if (a.signal === "Kriterien erfüllt") {
@@ -291,8 +291,7 @@ function detail() {
 }
 
 // ---------- Backtest ----------
-function warnung() { const b = D.backtest; if (!b) return; const [s, w] = b.reihen; if (s.rendite >= w.rendite - .02) return;
-  $("warnung").innerHTML = `<b>Vorsicht:</b> Aktien mit hoher Technik-Punktzahl brachten im Test nur ${pctO(s.rendite)} pro Jahr, der Durchschnitt aller Aktien ${pctO(w.rendite)}. „Kriterien erfüllt“ ist deshalb kein Kaufsignal.`; $("warnung").hidden = false; }
+function warnung() { $("warnung").innerHTML = `<b>Vorsicht:</b> Die Punktzahl vergleicht Bewertung, Qualität und Wachstum der Unternehmen. Ob Aktien mit hoher Punktzahl besser laufen, ist nicht belegt. „Kriterien erfüllt“ ist deshalb kein Kaufsignal.`; $("warnung").hidden = false; }
 function backtest() {
   const b = D.backtest; if (!b) { $("backtest").innerHTML = "<h2>Backtest</h2><p>Zu wenig Historie für einen Backtest.</p>"; return; }
   const r = b.reihen.map((x, i) => ({...x, farbe: FARBEN[i]})), [s, w] = r, besser = s.rendite > w.rendite && s.sharpe > w.sharpe;
@@ -300,12 +299,12 @@ function backtest() {
   <p class="breit">Monatlich die ${D.cfg.backtest_positionen} technisch stärksten Aktien, nach ${num(D.cfg.backtest_kosten_pro_umsatz * 100, 1)} % Kosten je Umsatz: ${pctO(s.rendite)} pro Jahr. Alle Aktien der Watchlist zu gleichen Teilen: ${pctO(w.rendite)} pro Jahr.</p>
   <div class="bt"><div>${legende(r)}<div id="btchart"></div><p class="leise">Wert von 100 zu Beginn, Dividenden eingerechnet</p></div>
   <div><div class="rahmen"><table><thead><tr>${["", "Pro Jahr", "Sharpe", "Größter Verlust"].map(t => `<th style="padding:8px 12px">${t}</th>`).join("")}</tr></thead><tbody>${r.map(x => `<tr><td>${esc(x.name)}</td><td>${pctO(x.rendite)}</td><td>${num(x.sharpe)}</td><td>${pctO(x.max_verlust, 0)}</td></tr>`).join("")}</tbody></table></div>
-  <ul class="leise" style="margin-top:12px"><li data-z="!">Getestet ist nur die Technik-Punktzahl. Für Fundamentaldaten und Gewinnmarken gibt es keinen historischen Nachweis. Stop und Marktfilter sind unten getrennt geprüft.</li><li data-z="!">Die Watchlist enthält heutige Gewinner. Alle Werte außer dem S&P 500 sind dadurch geschönt. Aussagekräftig ist nur der Abstand zwischen Auswahl und Watchlist.</li><li data-z="!">Wechselkurse und Steuern sind nicht berücksichtigt.</li></ul></div></div>`;
+  <ul class="leise" style="margin-top:12px"><li data-z="!">Getestet ist nur die Technik-Punktzahl, die deshalb nicht mehr in die Signale einfließt. Für die Fundamentaldaten, auf denen die Signale jetzt beruhen, und für die Gewinnmarken gibt es keinen historischen Nachweis. Stop und Marktfilter sind unten getrennt geprüft.</li><li data-z="!">Die Watchlist enthält heutige Gewinner. Alle Werte außer dem S&P 500 sind dadurch geschönt. Aussagekräftig ist nur der Abstand zwischen Auswahl und Watchlist.</li><li data-z="!">Wechselkurse und Steuern sind nicht berücksichtigt.</li></ul></div></div>`;
   linien($("btchart"), b.tage, r, {hoehe: 260, format: v => num(v, 0), label: "Wertentwicklung im Backtest"});
 }
 const c = D.cfg;
-$("methode").innerHTML = `<p>Die Gesamtpunktzahl besteht zu ${num(c.gewicht_technik * 100, 0)} % aus Technik (Trend, 6- und 12-Monats-Momentum, geringe Schwankung) und zu ${num(c.gewicht_fundamental * 100, 0)} % aus Fundamentaldaten (Bewertung, Qualität, Wachstum).</p>
-<ul><li data-z="✓"><b>Kriterien erfüllt:</b> mindestens ${c.schwelle_kauf} Punkte, Fundamental mindestens ${c.min_fundamental_fuer_kauf}, Kurs über der 200-Tage-Linie und kein Wartegrund.</li><li data-z="!"><b>Abwarten:</b> gleiche Stärke, aber überhitzt, Quartalszahlen in ${c.tage_vor_quartalszahlen} Tagen oder weniger${c.marktfilter_blockiert ? ", oder der Heimatindex liegt unter seiner 200-Tage-Linie" : ""}.</li><li data-z="="><b>Halten:</b> alles dazwischen.</li><li data-z="✕"><b>Meiden:</b> unter ${c.schwelle_meiden} Punkten, im Abwärtstrend unter ${c.schwelle_meiden + 10}.</li></ul>
+$("methode").innerHTML = `<p>Die Punktzahl besteht nur aus Fundamentaldaten: Qualität (40 %), Bewertung (35 %) und Wachstum (25 %), jeweils im Vergleich zu den anderen Aktien und zur eigenen Branche. Der Kursverlauf zählt nicht mit, weil technisch starke Aktien im Backtest schlechter liefen als der Durchschnitt. Er erscheint nur als Hinweis.</p>
+<ul><li data-z="✓"><b>Kriterien erfüllt:</b> mindestens ${c.schwelle_kauf} Punkte.</li><li data-z="!"><b>Abwarten:</b> ebenfalls mindestens ${c.schwelle_kauf} Punkte, aber Quartalszahlen in ${c.tage_vor_quartalszahlen} Tagen oder weniger${c.marktfilter_blockiert ? ", oder der Heimatindex liegt unter seiner 200-Tage-Linie" : ""}.</li><li data-z="="><b>Halten:</b> alles dazwischen.</li><li data-z="✕"><b>Meiden:</b> unter ${c.schwelle_meiden} Punkten.</li><li data-z="?"><b>Keine Daten:</b> zu kurze Kurshistorie oder zu wenige Kennzahlen.</li></ul>
 <p style="margin-top:8px">Die Risikomarke liegt ${num(c.stop_in_atr, 1)} durchschnittliche Tagesspannen unter dem Kurs, die Gewinnmarke beim ${num(c.ziel_chance_risiko, 1)}-Fachen des Risikos. Sie ist eine Rechengröße, keine Prognose. Alle Schwellen stehen in config.json.</p>
 <p class="leise" style="margin-top:8px">Regelbasierte Auswertung von Yahoo-Finance-Daten, die verzögert oder fehlerhaft sein können. Keine persönliche Anlageberatung: Deine finanzielle Lage fließt nicht ein.${D.ohne.length ? " Ohne Kursdaten: " + esc(D.ohne.join(", ")) + "." : ""}</p>`;
 // ---------- Saisonkalender ----------

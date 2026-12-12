@@ -19,7 +19,7 @@ def zufallskurse(n=900, k=30, seed=1):
 
 
 def aktie(**kw):
-    return dict(kurs=110.0, sma50=105.0, sma200=95.0, technik=80.0, fundamental=70.0, score=75.0, atr=2.0,
+    return dict(kurs=110.0, sma50=105.0, sma200=95.0, score=75.0, atr=2.0,
                 rsi=55.0, tage_bis_zahlen=40, markt_schwach=False) | kw
 
 
@@ -66,20 +66,23 @@ def test_atr_konstante_spanne():
 
 @pytest.mark.parametrize("aenderung,erwartet", [
     ({}, an.KAUF),
-    ({"rsi": 80.0}, an.WARTEN),
-    ({"kurs": 125.0}, an.WARTEN),
+    ({"rsi": 80.0}, an.KAUF),  # Technik ist nur Hinweis
+    ({"kurs": 125.0}, an.KAUF),
     ({"tage_bis_zahlen": 3}, an.WARTEN),
     ({"markt_schwach": True}, an.KAUF),
-    ({"fundamental": math.nan}, an.HALTEN),
-    ({"fundamental": 40.0}, an.HALTEN),
-    ({"kurs": 94.0}, an.HALTEN),
+    ({"score": math.nan}, an.KEINE),
+    ({"kurs": 80.0, "sma50": 90.0}, an.KAUF),
     ({"score": 50.0}, an.HALTEN),
     ({"score": 30.0}, an.MEIDEN),
-    ({"score": 42.0, "kurs": 80.0, "sma50": 90.0}, an.MEIDEN),
+    ({"score": 42.0, "kurs": 80.0, "sma50": 90.0}, an.HALTEN),
     ({"sma200": math.nan}, an.KEINE),
 ])
 def test_signalregeln(aenderung, erwartet):
     assert an.signal(aktie(**aenderung), CFG)[0] == erwartet
+
+
+def test_abwaertstrend_bleibt_als_hinweis_sichtbar():
+    assert any("Abwärtstrend" in w for w in an.signal(aktie(kurs=80.0, sma50=90.0), CFG)[2])
 
 
 def test_verlust_gilt_nicht_als_guenstig():

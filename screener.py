@@ -1,0 +1,303 @@
+"""Aktien-Screener: analysiert die Watchlist und schreibt dashboard.html.
+
+Aufruf:  python screener.py [--nicht-oeffnen] [--neu-pruefen]
+"""
+import argparse
+import json
+import math
+import shutil
+import sys
+import webbrowser
+from datetime import datetime
+from pathlib import Path
+
+import pandas as pd
+
+import analyse as an
+import bilanz
+import daten
+import prognose
+import regeln
+import saison
+
+INDEX_US, INDEX_DE, INDEX_EU = "^GSPC", "^GDAXI", "^STOXX50E"
+INDIZES = {INDEX_US: "S&P 500", INDEX_DE: "DAX", INDEX_EU: "Euro Stoxx 50"}
+WELT_ETF = "EUNL.DE"  # iShares Core MSCI World in Euro, Maßstab der Trefferbilanz
+SP500_TR = "^SP500TR"  # inkl. Dividenden, passend zu den bereinigten Aktienkursen
+REIHENFOLGE = {an.KAUF: 0, an.WARTEN: 1, an.HALTEN: 2, an.MEIDEN: 3, an.KEINE: 4}
+SEKTOREN = {
+    "Technology": "Technologie", "Financial Services": "Finanzen", "Healthcare": "Gesundheit",
+    "Consumer Cyclical": "Zyklischer Konsum", "Consumer Defensive": "Basiskonsum",
+    "Industrials": "Industrie", "Basic Materials": "Grundstoffe", "Energy": "Energie",
+    "Utilities": "Versorger", "Communication Services": "Kommunikation", "Real Estate": "Immobilien"}
+
+
+def region(t: str) -> str:
+    return "Deutschland" if t.endswith(".DE") else "Europa" if "." in t else "USA"
+
+
+# Manche Börsen notieren in Hundertsteln: Yahoo-Kürzel -> (Währung, Teiler)
+UNTEREINHEIT = {"GBp": ("GBP", 100), "GBX": ("GBP", 100), "ZAc": ("ZAR", 100), "ILA": ("ILS", 100)}
+
+
+# Falls Yahoo keine Stammdaten liefert: Währung aus der Kürzel-Endung
+WAEHRUNG_JE_BOERSE = {"SW": "CHF", "CO": "DKK", "L": "GBp", "ST": "SEK", "OL": "NOK", "WA": "PLN", "TO": "CAD", "T": "JPY",
+                      "HK": "HKD", "AX": "AUD"} | dict.fromkeys(["DE", "F", "PA", "AS", "MC", "MI", "BR", "LS", "VI", "HE", "IR"], "EUR")
+
+
+def waehrung(t: str, info: dict) -> str:
+    return info.get("currency") or (WAEHRUNG_JE_BOERSE.get(t.rsplit(".", 1)[1], "") if "." in t else "USD")
+
+
+def wechselkurse(waehrungen: list[str], index: pd.DatetimeIndex) -> tuple[pd.DataFrame, pd.Series]:
+    """Einheiten je Euro (eine Spalte je Währung) und der Kurs des Welt-ETF, passend zum Index."""
+    paar = {w: UNTEREINHEIT.get(w, (w, 1)) for w in waehrungen}
+    namen = sorted({f"EUR{g}=X" for g, _ in paar.values()})
+    roh = daten.kurse([WELT_ETF] + namen, "10y")["Close"].ffill().reindex(index, method="ffill")
+    fx = pd.DataFrame({w: roh[f"EUR{g}=X"] * teiler for w, (g, teiler) in paar.items()}, index=index)
+    return fx.assign(EUR=1.0), roh[WELT_ETF]
+
+
+def heimatindex(t: str) -> str:
+    return {"USA": INDEX_US, "Deutschland": INDEX_DE}.get(region(t), INDEX_EU)
+
+
+def sauber(x):
+    """NaN/Inf -> None, damit gültiges JSON entsteht."""
+    if isinstance(x, dict):
+        return {k: sauber(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [sauber(v) for v in x]
+    if isinstance(x, float):
+        return float(f"{x:.6g}") if math.isfinite(x) else None
+    return x
+
+
+def gruende(a: dict, f: dict) -> list[str]:
+    """Die wichtigsten Argumente dafür (+) und dagegen (-) in Klartext."""
+    g = [("+" if a["kurs"] > a["sma200"] else "-") +
+         f"Kurs {abs(a['kurs'] / a['sma200'] - 1):.0%} {'über' if a['kurs'] > a['sma200'] else 'unter'} der 200-Tage-Linie"]
+    if a["momentum"] >= 70:
+        g.append(f"+Momentum stärker als bei {min(a['momentum'], 99):.0f} % der Watchlist")
+    elif a["momentum"] <= 30:
+        g.append("-Schwaches Momentum im Vergleich zur Watchlist")
+    texte = {"Bewertung": ("Günstig bewertet", "Teuer bewertet"),
+             "Qualität": ("Hohe Rentabilität und solide Bilanz", "Schwache Rentabilität oder hohe Schulden"),
+             "Wachstum": ("Überdurchschnittliches Wachstum", "Schwaches Wachstum")}
+    for k, (gut, schlecht) in texte.items():
+        if f[k] >= 65:
+            g.append(f"+{gut} ({f[k]:.0f}/100)")
+        elif f[k] <= 35:
+            g.append(f"-{schlecht} ({f[k]:.0f}/100)")
+    if a["vola"] > 0.40:
+        g.append(f"-Hohe Schwankung ({a['vola']:.0%} pro Jahr)")
+    return g
+
+
+def analysiere(cfg: dict, speicher) -> dict:
+    ticker = daten.watchlist()
+    if not ticker:
+        raise RuntimeError("watchlist.txt enthält keine Aktien.")
+    print(f"Lade Kurse für {len(ticker)} Aktien ...")
+    lang_roh = daten.kurse(ticker + list(INDIZES) + [SP500_TR], "25y")
+    ab = lang_roh["Close"].index[-1] - pd.DateOffset(years=10)
+    k = {f: d[d.index >= ab] for f, d in lang_roh.items()}  # Signale und Backtest: 10 Jahre
+    print("Lade Fundamentaldaten ...")
+    infos = daten.fundamentaldaten(ticker, cfg["fundamentaldaten_cache_stunden"])
+
+    # Feiertage unterscheiden sich je Börse: kurze Lücken mit dem letzten Kurs füllen
+    voll = k["Close"].ffill(limit=5)
+    close = voll[ticker]
+    t = {n: df.iloc[-1] for n, df in an.technik(close).items()}
+
+    roh = pd.DataFrame({x: an.kennzahlen(infos[x]) for x in ticker}).T
+    sektor = pd.Series({x: infos[x].get("sector") or "Unbekannt" for x in ticker})
+    fund = an.fundamental(roh, sektor)
+
+    maerkte, schwach = [], {}
+    for i, name in INDIZES.items():
+        s = k["Close"][i].dropna()
+        if len(s) < 200:
+            schwach[i] = False
+            continue
+        abstand = float(s.iloc[-1] / s.iloc[-200:].mean() - 1)
+        schwach[i] = abstand < 0
+        maerkte.append(dict(name=name, stand=float(s.iloc[-1]), abstand=abstand,
+                            monat=float(s.iloc[-1] / s.iloc[-22] - 1)))
+
+    heute, aktien, ohne = datetime.now().date(), [], []
+    for x in ticker:
+        kurs = float(close[x].iloc[-1])
+        if math.isnan(kurs):
+            ohne.append(x)
+            continue
+        reg, info = region(x), infos[x]
+        tech, fs = float(t["score"][x]), float(fund["score"][x])
+        gt, gf = cfg["gewicht_technik"], cfg["gewicht_fundamental"]
+        score = tech if math.isnan(fs) else (gt * tech + gf * fs) / (gt + gf)
+        a = dict(
+            kurs=kurs, technik=tech, fundamental=fs, score=score,
+            sma50=float(t["sma50"][x]), sma200=float(t["sma200"][x]),
+            momentum=float(t["momentum"][x]), vola=float(t["vola"][x]),
+            rsi=an.rsi(k["Close"][x]), atr=an.atr(k["High"][x], k["Low"][x], k["Close"][x]),
+            tage_bis_zahlen=an.tage_bis(info.get("earningsTimestampStart"), heute),
+            markt_schwach=schwach[heimatindex(x)])
+        sig, aktion, warn = an.signal(a, cfg)
+        verlauf = close[x].iloc[-252:]
+        s50, s200 = close[x].rolling(50).mean().iloc[-252:], close[x].rolling(200).mean().iloc[-252:]
+        aktien.append(a | dict(
+            ticker=x, name=info.get("longName") or info.get("shortName") or x, region=reg,
+            sektor=SEKTOREN.get(sektor[x], sektor[x]), waehrung=waehrung(x, info),
+            signal=sig, aktion=aktion, warnungen=warn, gruende=gruende(a, fund.loc[x]) if sig != an.KEINE else [],
+            teil={g: float(fund[g][x]) for g in an.GRUPPEN},
+            kz={n: float(v) for n, v in roh.loc[x].items()},
+            dividende=an._zahl(info.get("dividendYield")),
+            tag=float(k["Close"][x].dropna().pct_change().iloc[-1])  # eigene Handelstage, nicht die anderer Börsen
+            , mom6=float(t["mom6"][x]),
+            plan=an.plan(kurs, a["atr"], cfg) if sig != an.KEINE else None,
+            chart=[verlauf.tolist(), s50.tolist(), s200.tolist()]))
+    if not aktien:
+        raise RuntimeError("Für keine Aktie gibt es Kurse. Bitte die Kürzel in watchlist.txt prüfen.")
+    if fehlt := [n for i, n in INDIZES.items() if n not in {m["name"] for m in maerkte}]:
+        print("Hinweis: Keine Kurse für", ", ".join(fehlt), "- der Markthinweis fehlt dort.")
+    print("Rechne Prognosen und prüfe sie an vergangenen Jahren ...")
+    alt = {f: d.ffill(limit=5) for f, d in lang_roh.items()}
+    lang = alt["Close"]
+    prog = prognose.prognose(lang[ticker], lang[SP500_TR], speicher)
+    print("Suche Saisonmuster und prüfe sie an den Folgejahren ...")
+    kal = saison.kalender(*(alt[f][ticker] for f in ("Close", "High", "Low")), speicher)
+    print("Prüfe Stop und Marktfilter ...")
+
+    def pruefe_regeln():
+        schnitt = lang[list(INDIZES)].rolling(200).mean()
+        ok = (lang[list(INDIZES)] > schnitt) | schnitt.isna()
+        markt_ok = pd.DataFrame({x: ok[heimatindex(x)] for x in ticker})
+        return regeln.pruefe(*(alt[f][ticker] for f in ("Close", "High", "Low")), markt_ok, cfg)
+
+    regel = speicher("regeln", pruefe_regeln)
+    for a in aktien:
+        a["prognose"] = prog["aktien"][a["ticker"]]
+    aktien.sort(key=lambda a: (REIHENFOLGE[a["signal"]], -(a["score"] if a["score"] == a["score"] else 0)))
+
+    waehrungen = sorted({a["waehrung"] for a in aktien} - {"EUR", ""})
+    print("Lade Wechselkurse und rechne Backtest ...")
+    fxv, etf = wechselkurse(waehrungen, close.index)
+    fx = {w: float(fxv[w].iloc[-1]) for w in fxv}
+
+    heutige = {a["ticker"]: a for a in aktien}
+    in_euro = pd.DataFrame({x: close[x] / fxv[a["waehrung"]] for x, a in heutige.items() if a["waehrung"] in fx},
+                           index=close.index)
+    stand = close.index[-1].strftime("%d.%m.%Y")
+    verlauf = protokolliere(stand, aktien)
+    for x, w in bilanz.wechsel(verlauf).items():
+        if x in heutige:
+            heutige[x] |= dict(signal_seit=w["seit"], signal_vorher=w["vorher"])
+
+    # Wochenrenditen, weil die Börsen nicht gleichzeitig geöffnet sind
+    woche = in_euro.iloc[-520:].resample("W").last().pct_change(fill_method=None)
+    korr = woche.corr(min_periods=52).round(2)
+
+    return dict(
+        erstellt=datetime.now().strftime("%d.%m.%Y %H:%M"), stand=stand,
+        tage=[d.strftime("%d.%m.%Y") for d in close.index[-252:]], aktien=aktien, maerkte=maerkte,
+        fx=fx, ohne=ohne, pruefung=prog["pruefung"], saison=kal, regeln=regel,
+        geprueft=speicher.stand["datum"], bilanz=bilanz.werte_aus(verlauf, in_euro, etf),
+        korr=dict(namen=list(korr), werte=korr.to_numpy().tolist()),
+        backtest=rechne_backtest(close, voll[SP500_TR], cfg), cfg=cfg)
+
+
+def rechne_backtest(close: pd.DataFrame, sp: pd.Series, cfg: dict) -> dict | None:
+    try:
+        strat, alle = an.backtest(close, cfg["backtest_positionen"], cfg["backtest_kosten_pro_umsatz"])
+    except ValueError as e:
+        print(f"Backtest übersprungen: {e}")
+        return None
+    reihen = {f"Top {cfg['backtest_positionen']} nach Technik": strat, "Gesamte Watchlist": alle}
+    sp = sp.reindex(strat.index).ffill()
+    if sp.notna().all():
+        reihen["S&P 500"] = sp / sp.iloc[0]
+    woche = {n: s.resample("W").last().dropna() for n, s in reihen.items()}
+    erste = next(iter(woche.values()))
+    return dict(tage=[d.strftime("%d.%m.%Y") for d in erste.index],
+                reihen=[dict(name=n, werte=(s * 100).tolist(), **an.statistik(reihen[n]))
+                        for n, s in woche.items()])
+
+
+def protokolliere(stand: str, aktien: list[dict]) -> pd.DataFrame:
+    """Hält die Signale jedes Handelstags fest, um sie später an der Realität zu messen."""
+    pfad = daten.ORDNER / "data" / "signal_verlauf.csv"
+    neu = pd.DataFrame([dict(datum=stand, ticker=a["ticker"], signal=a["signal"],
+                             punkte=round(a["score"], 1), kurs=round(a["kurs"], 4)) for a in aktien])
+    if pfad.exists():
+        alt = pd.read_csv(pfad, dtype={"datum": str})
+        neu = pd.concat([alt[alt.datum != stand], neu])
+    neu.to_csv(pfad, index=False)
+    return bilanz.lies(pfad)
+
+
+APP_KOPF = """<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png">
+<meta name="theme-color" content="#f9f9f9" media="(prefers-color-scheme:light)"><meta name="theme-color" content="#0b0b0b" media="(prefers-color-scheme:dark)">
+<meta name="robots" content="noindex">
+<script>document.documentElement.classList.add("app"); if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js")</script>"""
+
+
+def schreibe_app(html: str, ordner: Path, erg: dict) -> None:
+    """Webseite, die sich am Handy als App installieren lässt."""
+    if len(erg["ohne"]) > 0.3 * (len(erg["ohne"]) + len(erg["aktien"])):
+        raise RuntimeError("Zu viele Aktien ohne Kurse. Die App behält den letzten guten Stand.")
+    shutil.copytree(daten.ORDNER / "app_vorlage", ordner, dirs_exist_ok=True)
+    (ordner / "index.html").write_text(html.replace("<!--APP-->", APP_KOPF), encoding="utf-8")
+
+
+def main() -> None:
+    sys.stdout.reconfigure(encoding="utf-8")
+    p = argparse.ArgumentParser(description="Aktien-Screener")
+    p.add_argument("--nicht-oeffnen", action="store_true", help="Dashboard nicht im Browser öffnen")
+    p.add_argument("--neu-pruefen", action="store_true", help="Alle Prüfungen sofort neu rechnen statt einmal pro Woche")
+    p.add_argument("--app", type=Path, metavar="ORDNER", help="Zusätzlich die Handy-App in diesen Ordner schreiben")
+    args = p.parse_args()
+    cfg = json.loads((daten.ORDNER / "config.json").read_text(encoding="utf-8-sig"))
+
+    erg = analysiere(cfg, daten.Pruefspeicher(neu=args.neu_pruefen))
+    vorlage = (daten.ORDNER / "vorlage.html").read_text(encoding="utf-8")
+    js = json.dumps(sauber(erg), ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+    ziel = daten.ORDNER / "dashboard.html"
+    html = vorlage.replace("/*DATEN*/null", js)
+    ziel.write_text(html, encoding="utf-8")
+    if args.app:
+        schreibe_app(html, args.app, erg)
+
+    print(f"\nKurse bis {erg['stand']}")
+    for s, n in pd.Series([a["signal"] for a in erg["aktien"]]).value_counts().items():
+        print(f"  {s:18} {n}")
+    for a in [a for a in erg["aktien"] if a["signal"] == an.KAUF][:10]:
+        print(f"  {a['ticker']:9} {a['score']:3.0f} Punkte  {a['name']}")
+    if erg["ohne"]:
+        print("Ohne Kursdaten (Kürzel prüfen):", ", ".join(erg["ohne"]))
+    if erg["backtest"]:
+        for r in erg["backtest"]["reihen"]:
+            print(f"  {r['name']:22} {r['rendite']:6.1%} p. a.  Sharpe {r['sharpe']:.2f}  max. Verlust {r['max_verlust']:.0%}")
+    for name, g in erg["pruefung"].items():
+        print(f"  Prognose {name}: Vorteil gegenüber Durchschnitt ohne Saison {g['vorteil_ohne']:+.2%}, mit Saison {g['vorteil_mit']:+.2%}")
+        print(f"  Prognose {name}: Richtung {'nutzbar' if g['nutzbar'] else 'nicht vorhersagbar'}, "
+              f"80-%-Kursspanne traf in {g['spanne_trifft']:.0%} der Fälle")
+    for name, g in erg["saison"]["pruefung"].items():
+        print(f"  Saisonmuster '{name}': historisch {g['versprochen']:.0%}, danach eingetreten {g['eingetreten']:.0%} "
+              f"(alle Aktien im selben Zeitraum {g['alle']:.0%})")
+    for name, v in (erg["regeln"] or {"varianten": {}})["varianten"].items():
+        print(f"  Regeltest {name:7} {v['rendite']:6.1%} p. a.  Sharpe {v['sharpe']:.2f}  max. Verlust {v['max_verlust']:.0%}")
+    print(f"\nDashboard: {ziel}")
+    if not args.nicht_oeffnen:
+        webbrowser.open(ziel.as_uri())
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except PermissionError as e:
+        sys.exit(f"\nDatei ist gesperrt: {e.filename}\nBitte in Excel oder anderen Programmen schließen und neu starten.")
+    except json.JSONDecodeError as e:
+        sys.exit(f"\nconfig.json ist fehlerhaft (Zeile {e.lineno}): {e.msg}")
+    except RuntimeError as e:
+        sys.exit(f"\n{e}")

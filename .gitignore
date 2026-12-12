@@ -1,0 +1,8 @@
+.venv/
+.claude/
+.pytest_cache/
+__pycache__/
+app/
+dashboard.html
+depot*.json
+data/fundamental.json

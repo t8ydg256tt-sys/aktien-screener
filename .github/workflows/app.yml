@@ -1,0 +1,59 @@
+name: App aktualisieren
+
+on:
+  schedule:
+    - cron: "37 21 * * 1-5" # werktags nach US-Börsenschluss (22:37 / 23:37 Uhr deutscher Zeit)
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: ["data/**", "**.md"]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: app
+  cancel-in-progress: false
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment:
+      name: github-pages
+      url: ${{ steps.seite.outputs.page_url }}
+    env:
+      TZ: Europe/Berlin
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.10"
+          cache: pip
+      - run: pip install -q -r requirements.txt
+
+      - name: Analysieren (bei Yahoo-Aussetzern bis zu 3 Versuche)
+        run: |
+          for i in 1 2 3; do
+            python screener.py --nicht-oeffnen --app app && exit 0
+            [ "$i" -lt 3 ] && sleep 120
+          done
+          exit 1
+
+      - name: Signalverlauf für die Trefferbilanz sichern
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          git diff --cached --quiet || git commit -q -m "Daten vom $(date +%d.%m.%Y)"
+          git pull -q --rebase && git push -q
+
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: app
+      - id: seite
+        uses: actions/deploy-pages@v5

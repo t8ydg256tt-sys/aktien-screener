@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!--APP-->
+<title>Aktien-Screener</title>
+<script>try { const t = localStorage.getItem("design"); if (t === "dark" || t === "light") document.documentElement.dataset.theme = t } catch {}</script>
+<style>
+:root{color-scheme:light;--page:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;
+--border:rgba(11,11,11,.10);--s1:#257de0;--s2:#f47230;--s3:#00b894;--track:#cce3fd;--up:#006c10;--down:#b82527;
+--good:#0aac23;--warn:#fbb315;--crit:#dc3c3d;--sel:#eaf3fe}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;
+--grid:#303030;--axis:#474747;--border:rgba(255,255,255,.10);--s1:#338ced;--s2:#e76624;--s3:#00a888;--track:#17395f;
+--up:#53c556;--down:#f07f80;--sel:#14273c}}
+:root[data-theme=dark]{color-scheme:dark;--page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;
+--grid:#303030;--axis:#474747;--border:rgba(255,255,255,.10);--s1:#338ced;--s2:#e76624;--s3:#00a888;--track:#17395f;
+--up:#53c556;--down:#f07f80;--sel:#14273c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1440px;margin:0 auto;padding:24px 20px 48px}
+h1{font-size:24px;margin:0}h2{font-size:18px;margin:0 0 4px}h3{font-size:14px;margin:20px 0 6px}
+p{margin:0}.leise{color:var(--ink2);font-size:13px}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:16px;margin-bottom:16px}
+.maerkte{display:flex;flex-wrap:wrap;gap:24px}.maerkte b{font-weight:600}
+.karte{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:18px}
+.filter{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;align-items:center}
+button,select,input{font:inherit;color:inherit;background:var(--surface);border:1px solid var(--axis);border-radius:7px;padding:6px 11px}
+button{cursor:pointer}button[aria-pressed=true]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
+.raster{display:grid;grid-template-columns:minmax(0,1fr) 470px;gap:16px;align-items:start}
+#detail{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
+.liste{padding:0;overflow:auto;max-height:calc(100vh - 24px)}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th{position:sticky;top:0;background:var(--surface);font-size:12px;color:var(--ink2);font-weight:500;text-align:right;padding:0;box-shadow:0 1px var(--grid);z-index:1}
+th button{border:0;padding:10px 12px;background:none;font-size:12px;white-space:nowrap}
+td{padding:8px 12px;text-align:right;border-top:1px solid var(--grid);white-space:nowrap}
+th:first-child,td:first-child,th:nth-child(2),td:nth-child(2){text-align:left}
+#zeilen tr{cursor:pointer}#zeilen tr:hover{background:var(--page)}#zeilen tr[aria-selected=true]{background:var(--sel)}
+td .name{display:block;max-width:230px;overflow:hidden;text-overflow:ellipsis;font-size:12px;color:var(--ink2)}
+.sig{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:13px}
+.sig i{flex:none;font-style:normal;width:18px;height:18px;border-radius:50%;display:inline-grid;place-items:center;font-size:11px;color:#fff;background:var(--ink2)}
+.sig.k i{background:#00801a}.sig.w i{background:var(--warn);color:#0b0b0b}.sig.m i{background:var(--crit)}
+.up{color:var(--up)}.down{color:var(--down)}
+.kopf{display:flex;justify-content:space-between;gap:12px}.kurs{font-size:24px;font-weight:600;text-align:right;white-space:nowrap;line-height:1.3}
+.aktion{margin:14px 0 0;font-weight:600}
+ul{margin:6px 0 0;padding:0;list-style:none}li{padding-left:20px;position:relative;margin:3px 0}li::before{position:absolute;left:2px;font-weight:700;content:attr(data-z)}
+.plan{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.plan span,.rechner label{display:block;font-size:12px;color:var(--ink2)}.plan b{font-weight:600}
+.meter{display:grid;grid-template-columns:96px 1fr 30px;gap:10px;align-items:center;font-size:13px;margin:5px 0}
+.meter div{height:8px;border-radius:4px;background:var(--track);overflow:hidden}.meter div i{display:block;height:100%;background:var(--s1)}
+.meter b{text-align:right;font-weight:500;font-variant-numeric:tabular-nums}
+.rechner{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}.rechner input{width:100%}
+.kz{display:grid;grid-template-columns:1fr 1fr;column-gap:24px;font-size:13px}.kz div{display:flex;justify-content:space-between;border-bottom:1px solid var(--grid);padding:4px 0}.kz span{color:var(--ink2)}
+.chart{position:relative}.chart svg{display:block;width:100%;overflow:visible}.chart text{fill:var(--ink2);font-size:11px}
+.legende{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--ink2);margin:8px 0 4px}.legende i{display:inline-block;width:14px;height:2px;vertical-align:middle;margin-right:6px}
+.tip{position:absolute;pointer-events:none;background:var(--surface);border:1px solid var(--axis);border-radius:7px;padding:7px 10px;font-size:12px;white-space:nowrap;display:none;z-index:2;font-variant-numeric:tabular-nums}
+.bt{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:28px;margin-top:12px}
+.abschnitt{margin-top:16px}.breit{max-width:80ch}.rahmen{overflow-x:auto}
+@media(max-width:1100px){.raster,.bt{grid-template-columns:minmax(0,1fr)}#detail{position:static;max-height:none}.liste{max-height:60vh}}
+@media(max-width:520px){.plan,.rechner{grid-template-columns:1fr 1fr}.kz{grid-template-columns:1fr}main{padding:16px 12px}}
+.prog{margin:12px 0 16px}.prog .zeile{display:flex;justify-content:space-between;gap:12px;font-size:13px}
+.prog .band{position:relative;height:8px;border-radius:4px;background:var(--track);margin:8px 0 4px}
+.prog .band i{position:absolute;top:-4px;width:2px;height:16px;background:var(--ink)}
+.prog .band b{position:absolute;top:-2px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--s1);border:2px solid var(--surface)}
+.reiter{display:flex;gap:4px;border-bottom:1px solid var(--axis);margin-bottom:16px}
+.reiter button{border:0;border-radius:0;background:none;padding:9px 14px;color:var(--ink2);margin-bottom:-1px;border-bottom:2px solid transparent}
+.reiter button[aria-selected=true]{color:var(--ink);font-weight:600;border-color:var(--s1)}
+#skopf th:nth-child(2) button,#szeilen td:nth-child(2){text-align:left}#szeilen tr.zeile{cursor:pointer}#szeilen tr.zeile:hover{background:var(--page)}
+#szeilen td .leise{display:block;font-size:12px}
+.jahre{display:flex;flex-wrap:wrap;gap:6px 18px;white-space:normal;text-align:left;font-size:13px}.jahre span{min-width:96px}
+#szeilen tr.auf td{border-top:0;background:var(--page);text-align:left;white-space:normal}
+.positionen input{width:92px;text-align:right;padding:4px 7px}.positionen td{vertical-align:top}
+.hinweise{white-space:normal;min-width:190px;text-align:left!important;font-size:13px}
+.kacheln{display:flex;flex-wrap:wrap;gap:12px 36px;margin-top:8px}.kacheln span{display:block;font-size:12px;color:var(--ink2)}.kacheln b{font-size:22px;font-weight:600}
+.neu{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-top:10px}.neu label{font-size:12px;color:var(--ink2);display:block}.neu input{display:block;width:150px}.neu label:first-child input{width:260px}
+button.haupt{background:var(--s1);border-color:var(--s1);color:#fff}
+.anteil{display:grid;grid-template-columns:minmax(110px,190px) 1fr 54px;gap:10px;align-items:center;font-size:13px;margin:5px 0}
+.anteil div{height:8px;background:var(--grid);border-radius:4px}.anteil div i{display:block;height:100%;border-radius:4px;background:var(--s1)}.anteil b{text-align:right;font-weight:500;font-variant-numeric:tabular-nums}
+.reiter{overflow-x:auto;overflow-y:hidden;scrollbar-width:none}.reiter button{white-space:nowrap}
+#zurueck,#neuladen{display:none}html.app #neuladen{display:inline-block}
+@media(max-width:700px){
+main{padding:calc(14px + env(safe-area-inset-top)) 12px calc(80px + env(safe-area-inset-bottom))}
+header{gap:10px}.maerkte{gap:16px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;width:100%;font-size:13px}.maerkte div{flex:none}
+.reiter{position:fixed;left:0;right:0;bottom:0;z-index:5;margin:0;background:var(--surface);border:0;border-top:1px solid var(--axis);padding-bottom:env(safe-area-inset-bottom);display:grid;grid-template-columns:repeat(4,1fr);gap:0}
+.reiter button{padding:15px 2px;font-size:12px;margin:0;border-bottom:0;border-top:2px solid transparent}.reiter button[aria-selected=true]{border-color:var(--s1)}
+.filter{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:3px}.filter>*{flex:none}
+input,select{font-size:16px}
+.liste{max-height:none;overflow:visible}.liste th{position:static}
+.liste th:nth-child(4),.liste td:nth-child(4),.liste th:nth-child(5),.liste td:nth-child(5),.liste th:nth-child(6),.liste td:nth-child(6),.liste th:nth-child(8),.liste td:nth-child(8){display:none}
+.liste td,.liste th button{padding-left:8px;padding-right:8px}.liste td .name{max-width:108px}.liste tr>:first-child{padding-left:12px}
+.liste .sig{white-space:normal;line-height:1.25;text-align:left}
+#skopf{display:none}#b-saison table:has(#szeilen),#szeilen,#szeilen tr.auf,#szeilen tr.auf td{display:block}
+#szeilen tr.zeile{display:grid;grid-template-columns:1fr auto;gap:3px 12px;padding:12px;border-top:1px solid var(--grid)}
+#szeilen tr.zeile td{border:0;padding:0;text-align:left}#szeilen tr.zeile td:nth-child(even){text-align:right}
+#szeilen tr.zeile td:nth-child(1){order:1}#szeilen tr.zeile td:nth-child(5){order:2;text-align:right}#szeilen tr.zeile td:nth-child(3){order:3}#szeilen tr.zeile td:nth-child(2){order:4}
+#szeilen tr.zeile td:nth-child(4){order:5;text-align:left}#szeilen tr.zeile td:nth-child(7){order:6;text-align:right}#szeilen tr.zeile td:nth-child(6){display:none}
+#szeilen tr.zeile td:nth-child(5) .leise{display:inline;margin-left:5px}#szeilen tr.zeile td:nth-child(4) .leise{display:inline;margin-left:6px}
+#szeilen tr.zeile td:nth-child(4)::after{content:" Vorjahren";color:var(--ink2);font-size:12px}#szeilen tr.zeile td:nth-child(7)::before{content:"Stop ";color:var(--ink2);font-size:12px}
+#detail{display:none}body.offen{overflow:hidden}
+body.offen #detail{display:block;position:fixed;inset:0;z-index:10;max-height:none;border:0;border-radius:0;padding:calc(62px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom))}
+body.offen #zurueck{display:block;position:fixed;z-index:11;left:0;right:0;top:0;border:0;border-bottom:1px solid var(--grid);border-radius:0;text-align:left;font-weight:600;padding:calc(12px + env(safe-area-inset-top)) 16px 12px}
+.positionen,.positionen tbody{display:block}.positionen thead{display:none}.positionen tr{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;padding:14px 0;border-top:1px solid var(--grid)}
+.positionen td{display:block;border:0;padding:0!important;text-align:left!important;white-space:normal}.positionen td[data-l]::before{content:attr(data-l);display:block;font-size:12px;color:var(--ink2)}
+.positionen input{width:100%}.positionen .hinweise{grid-column:1/-1}.positionen td:last-child{grid-column:1/-1}
+.neu label,.neu input,.neu label:first-child input{width:100%}.neu button{width:100%;padding:11px}
+}
+</style>
+</head>
+<body>
+<main>
+<header><div><h1>Aktien-Screener</h1><p class="leise" id="stand"></p></div><div class="maerkte" id="maerkte"></div><label class="leise">Design <select id="design"><option value="auto">Automatisch</option><option value="light">Hell</option><option value="dark">Dunkel</option></select></label><button id="neuladen">Aktualisieren</button></header>
+<div class="reiter" role="tablist"><button role="tab" id="t-aktien" aria-controls="b-aktien" aria-selected="true">Aktien</button><button role="tab" id="t-depot" aria-controls="b-depot" aria-selected="false">Mein Depot</button><button role="tab" id="t-saison" aria-controls="b-saison" aria-selected="false">Saisonkalender</button><button role="tab" id="t-bilanz" aria-controls="b-bilanz" aria-selected="false">Trefferbilanz</button></div>
+<div id="b-depot" role="tabpanel" aria-labelledby="t-depot" hidden>
+<section class="karte" id="duebersicht"></section>
+<section class="karte abschnitt"><h2>Positionen</h2><div class="rahmen" id="dpositionen"></div>
+<form class="neu" id="dneu"><label>Aktie<input name="ticker" list="dliste" required autocomplete="off" placeholder="Kürzel oder Name"></label><label>Stück<input name="st" type="number" min="0.0001" step="any" required></label><label>Kaufkurs in €<input name="kauf" type="number" min="0.0001" step="any" required></label><label>Risikomarke in € (freiwillig)<input name="stop" type="number" min="0" step="any"></label><button class="haupt">Hinzufügen</button></form>
+<datalist id="dliste"></datalist><p id="dfehler" role="alert" class="down" style="margin-top:8px"></p>
+<p class="leise breit" style="margin-top:12px">Dein Depot bleibt nur in diesem Browser gespeichert. Wenn du Browserdaten löschst, ist es weg, deshalb lohnt sich eine Sicherung. Ohne eigene Angabe wird die Risikomarke aus der üblichen Schwankung der Aktie berechnet.</p>
+<div class="filter" style="margin-top:10px"><button id="dsichern">Sicherung speichern</button><button id="dladen">Sicherung laden</button><input type="file" id="ddatei" accept=".json" hidden></div></section>
+<section class="karte abschnitt" id="dklumpen"></section>
+</div>
+<div id="b-bilanz" role="tabpanel" aria-labelledby="t-bilanz" hidden><section class="karte" id="bilanz"></section></div>
+<div id="b-saison" role="tabpanel" aria-labelledby="t-saison" hidden>
+<section class="karte" id="sinfo"></section>
+<div class="filter" id="sfilter" style="margin-top:16px"></div>
+<div class="karte rahmen" style="padding:0"><table><thead><tr id="skopf"></tr></thead><tbody id="szeilen"></tbody></table><p id="sleer" class="leise" style="padding:18px" hidden>Kein Saisonmuster passt zu diesen Filtern.</p></div>
+<p class="leise breit" style="margin-top:12px" id="sfuss"></p>
+</div>
+<div id="b-aktien" role="tabpanel" aria-labelledby="t-aktien">
+<div class="filter" id="filter"></div>
+<div class="raster">
+  <div class="karte liste"><table><thead><tr id="kopfzeile"></tr></thead><tbody id="zeilen"></tbody></table><p id="leer" class="leise" style="padding:18px" hidden>Keine Aktie passt zu diesen Filtern.</p></div>
+  <button id="zurueck">‹ Zurück zur Liste</button>
+  <aside class="karte" id="detail" aria-live="polite"></aside>
+</div>
+<section class="karte abschnitt" id="pruefung"></section>
+<section class="karte abschnitt" id="backtest"></section>
+<section class="karte abschnitt" id="regeln"></section>
+<section class="karte abschnitt"><h2>So entstehen die Signale</h2><div class="breit" id="methode"></div></section>
+</div>
+</main>
+<script>
+const D = /*DATEN*/null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const num = (x, n = 2) => x == null ? "–" : x.toLocaleString("de-DE", {minimumFractionDigits: n, maximumFractionDigits: n});
+const pct = (x, n = 1) => x == null ? "–" : ((s) => /[1-9]/.test(s) ? (x > 0 ? "+" : "") + s : s.replace("-", ""))(num(x * 100, n)) + " %";
+const pctO = (x, n = 1) => x == null ? "–" : num(x * 100, n) + " %";
+const geld = (x, w) => x == null ? "–" : num(x) + " " + (w === "EUR" ? "€" : w === "USD" ? "$" : esc(w));
+const ri = x => x == null ? "" : x >= 0 ? "up" : "down";
+const SIG = {"Kriterien erfüllt": ["k", "✓"], "Abwarten": ["w", "!"], "Halten": ["", "="], "Meiden": ["m", "✕"], "Keine Daten": ["", "?"]};
+const sig = s => `<span class="sig ${SIG[s][0]}"><i aria-hidden="true">${SIG[s][1]}</i>${s}</span>`;
+const rang = Object.keys(SIG);
+// localStorage kann bei lokalen Dateien gesperrt sein
+const merke = {get(k, d) { try { return localStorage.getItem(k) ?? d } catch { return d } }, set(k, v) { try { localStorage.setItem(k, v); return true } catch { return false } }};
+
+$("stand").textContent = `Kurse bis ${D.stand}, erstellt am ${D.erstellt}, Prüfungen vom ${D.geprueft}`;
+$("maerkte").innerHTML = D.maerkte.map(m => `<div><b>${esc(m.name)}</b> ${num(m.stand, 0)}<br><span class="leise">${m.abstand >= 0 ? "▲ über" : "▼ unter"} der 200-Tage-Linie (${pct(m.abstand)})</span></div>`).join("");
+
+$("design").value = document.documentElement.dataset.theme ?? "auto";
+$("design").onchange = e => { const t = e.target.value; if (t === "auto") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t; merke.set("design", t); };
+
+// ---------- Liste ----------
+const zustand = {signal: "", region: "", sektor: "", suche: "", spalte: "signal", ab: false, wahl: D.aktien[0]?.ticker};
+const SPALTEN = [["ticker", "Aktie"], ["signal", "Signal"], ["score", "Punkte"], ["technik", "Technik"], ["fundamental", "Fundamental"], ["kurs", "Kurs"], ["tag", "Tag"], ["mom6", "6 Monate"]];
+const anzahl = s => D.aktien.filter(a => a.signal === s).length;
+const optionen = (feld, alle) => `<option value="">${alle}</option>` + [...new Set(D.aktien.map(a => a[feld]))].sort().map(v => `<option>${esc(v)}</option>`).join("");
+$("filter").innerHTML = `<button data-s="" aria-pressed="true">Alle ${D.aktien.length}</button>` +
+  rang.filter(anzahl).map(s => `<button data-s="${s}" aria-pressed="false">${s} ${anzahl(s)}</button>`).join("") +
+  `<select id="region" aria-label="Region">${optionen("region", "Alle Regionen")}</select><select id="sektor" aria-label="Sektor">${optionen("sektor", "Alle Sektoren")}</select><input id="suche" type="search" placeholder="Name oder Kürzel" aria-label="Suche">`;
+$("filter").onclick = e => { const b = e.target.closest("button"); if (!b) return; zustand.signal = b.dataset.s;
+  for (const x of $("filter").querySelectorAll("button")) x.setAttribute("aria-pressed", x === b); liste(); };
+for (const id of ["region", "sektor", "suche"]) $(id).oninput = e => { zustand[id] = e.target.value; liste(); };
+$("kopfzeile").onclick = e => { const b = e.target.closest("button"); if (!b) return; const s = b.dataset.sp;
+  if (zustand.spalte === s) zustand.ab = !zustand.ab; else { zustand.spalte = s; zustand.ab = !["ticker", "signal"].includes(s); } liste(); };
+
+function liste() {
+  const z = zustand, q = z.suche.trim().toLowerCase();
+  const r = D.aktien.filter(a => (!z.signal || a.signal === z.signal) && (!z.region || a.region === z.region) && (!z.sektor || a.sektor === z.sektor) && (!q || (a.ticker + " " + a.name).toLowerCase().includes(q)));
+  const v = a => z.spalte === "signal" ? rang.indexOf(a.signal) : a[z.spalte];
+  r.sort((a, b) => { const x = v(a), y = v(b);
+    if (x == null || y == null) return (x == null) - (y == null);
+    return (typeof x === "string" ? x.localeCompare(y) : x - y) * (z.ab ? -1 : 1) || b.score - a.score; });
+  $("kopfzeile").innerHTML = SPALTEN.map(([k, t]) => `<th ${k === z.spalte ? `aria-sort="${z.ab ? "descending" : "ascending"}"` : ""}><button data-sp="${k}">${t}${k === z.spalte ? (z.ab ? " ↓" : " ↑") : ""}</button></th>`).join("");
+  $("zeilen").innerHTML = r.map(a => `<tr tabindex="0" data-t="${esc(a.ticker)}" aria-selected="${a.ticker === z.wahl}"><td><b>${esc(a.ticker)}</b><span class="name">${esc(a.name)}</span></td><td>${sig(a.signal)}</td><td><b>${num(a.score, 0)}</b></td><td>${num(a.technik, 0)}</td><td>${num(a.fundamental, 0)}</td><td>${geld(a.kurs, a.waehrung)}</td><td class="${ri(a.tag)}">${pct(a.tag)}</td><td class="${ri(a.mom6)}">${pct(a.mom6)}</td></tr>`).join("");
+  $("leer").hidden = r.length > 0;
+}
+function waehle(tr) { zustand.wahl = tr.dataset.t; for (const x of $("zeilen").children) x.setAttribute("aria-selected", x === tr);
+  if (innerWidth <= 700) { if (!document.body.classList.contains("offen")) history.pushState({detail: 1}, ""); document.body.classList.add("offen"); detail(); $("detail").scrollTop = 0; $("zurueck").focus(); return; }
+  detail();
+  if (innerWidth <= 1100) $("detail").scrollIntoView({behavior: "smooth"}); else $("detail").scrollTop = 0; }
+$("zeilen").onclick = e => { const tr = e.target.closest("tr"); if (tr) waehle(tr); };
+$("zeilen").onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); waehle(e.target.closest("tr")); } };
+
+$("zurueck").onclick = () => history.back();
+addEventListener("popstate", () => { document.body.classList.remove("offen"); $("zeilen").querySelector("[aria-selected=true]")?.focus({preventScroll: true}); });
+if (history.state?.detail) history.replaceState(null, "");
+
+// ---------- App ----------
+$("neuladen").onclick = () => location.reload();
+const geladen = Date.now(), alterTage = () => { const [d, m, j] = D.stand.split("."); return Math.floor((Date.now() - new Date(j, m - 1, d)) / 864e5); };
+if (alterTage() > 5) $("stand").insertAdjacentHTML("beforeend", `<br><b>Achtung: Die Kurse sind ${alterTage()} Tage alt.</b>`);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && document.documentElement.classList.contains("app") && navigator.onLine && Date.now() - geladen > 6 * 36e5) location.reload(); });
+
+// ---------- Liniendiagramm mit Fadenkreuz ----------
+function linien(ziel, tage, reihen, {hoehe = 210, format, label}) {
+  const W = Math.max(ziel.clientWidth, 280), H = hoehe, L = 48, R = 8, T = 8, B = 22;
+  const alle = reihen.flatMap(r => r.werte).filter(v => v != null);
+  let lo = Math.min(...alle), hi = Math.max(...alle); if (lo === hi) { lo *= .99; hi *= 1.01; }
+  const roh = (hi - lo) / 4, p = 10 ** Math.floor(Math.log10(roh)), schritt = [1, 2, 2.5, 5, 10].map(f => f * p).find(s => s >= roh);
+  lo = Math.floor(lo / schritt) * schritt; hi = Math.ceil(hi / schritt) * schritt;
+  const n = tage.length, x = i => L + i / (n - 1) * (W - L - R), y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+  const stellen = schritt >= 1 && schritt % 1 === 0 ? 0 : schritt >= .1 ? 1 : 2;
+  let s = "";
+  for (let v = lo; v <= hi + schritt / 2; v += schritt) s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${num(v, stellen)}</text>`;
+  for (let k = 0; k < 4; k++) { const i = Math.round(k * (n - 1) / 3); s += `<text x="${x(i)}" y="${H - 4}" text-anchor="${k === 0 ? "start" : k === 3 ? "end" : "middle"}">${tage[i].slice(3)}</text>`; }
+  for (const r of [...reihen].reverse()) { let d = "", an = false; r.werte.forEach((v, i) => { if (v == null) { an = false; return; } d += `${an ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`; an = true; }); s += `<path d="${d}" fill="none" stroke="${r.farbe}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`; }
+  ziel.className = "chart";
+  ziel.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="${esc(label)}">${s}<line class="fk" y1="${T}" y2="${H - B}" stroke="var(--axis)" visibility="hidden"/></svg><div class="tip"></div>`;
+  const fk = ziel.querySelector(".fk"), tip = ziel.querySelector(".tip");
+  ziel.onpointermove = e => { const b = ziel.getBoundingClientRect(), px = (e.clientX - b.left) / b.width * W;
+    const i = Math.max(0, Math.min(n - 1, Math.round((px - L) / (W - L - R) * (n - 1))));
+    fk.setAttribute("x1", x(i)); fk.setAttribute("x2", x(i)); fk.setAttribute("visibility", "visible");
+    tip.innerHTML = `<b>${tage[i]}</b>` + reihen.map(r => `<br>${esc(r.name)}: ${format(r.werte[i])}`).join(""); tip.style.display = "block";
+    const tx = x(i) / W * b.width; tip.style.left = (tx > b.width / 2 ? tx - tip.offsetWidth - 10 : tx + 10) + "px"; tip.style.top = "8px"; };
+  ziel.onpointerleave = () => { fk.setAttribute("visibility", "hidden"); tip.style.display = "none"; };
+}
+const legende = r => `<div class="legende">${r.map(x => `<span><i style="background:${x.farbe}"></i>${esc(x.name)}</span>`).join("")}</div>`;
+const FARBEN = ["var(--s1)", "var(--s2)", "var(--s3)"];
+
+// ---------- Prognose ----------
+const prognosen = Object.entries(D.pruefung);
+function prognoseHtml(a) {
+  const zeilen = prognosen.filter(([h]) => a.prognose[h]).map(([h, g]) => { const p = a.prognose[h], w = a.waehrung, pos = v => Math.max(0, Math.min(100, (v - p.tief) / (p.hoch - p.tief) * 100));
+    const urteil = !g.nutzbar ? "Richtung nicht vorhersagbar" : p.p >= .65 ? "▲ Steigt eher" : p.p <= .4 ? "▼ Fällt eher" : "Keine klare Richtung";
+    return `<div class="prog"><div class="zeile"><b>In ${h === "1 Monat" ? "1 Monat" : "3 Monaten"}</b><span>${urteil}</span></div>
+    <div class="band"><i style="left:${pos(a.kurs)}%"></i><b style="left:${pos(p.mitte)}%"></b></div>
+    <div class="zeile"><span>${geld(p.tief, w)} <span class="down">${pct(p.tief / a.kurs - 1, 0)}</span></span><span>Mitte ${geld(p.mitte, w)}</span><span>${geld(p.hoch, w)} <span class="up">${pct(p.hoch / a.kurs - 1, 0)}</span></span></div>
+    <div class="leise">Chance auf höheren Kurs: ${num(p.p * 100, 0)} %${g.nutzbar ? "" : " (Durchschnitt aller Aktien, kein Hinweis auf diese Aktie)"}</div>${p.saison.jahre >= 5 ? `<div class="leise">Saison: im gleichen Zeitraum in ${p.saison.plus} der letzten ${p.saison.jahre} Jahre gestiegen, im Mittel ${pct(p.saison.mittel)}</div>` : ""}</div>`; }).join("");
+  return zeilen ? `<h3>Wahrscheinliche Kursspanne</h3><p class="leise">In etwa 8 von 10 Fällen lag der Kurs am Ende in einer so berechneten Spanne. Strich: heutiger Kurs. Punkt: Mitte.</p>${zeilen}` : "";
+}
+function pruefung() {
+  if (!prognosen.length) { $("pruefung").hidden = true; return; }
+  const ja = prognosen.some(([, g]) => g.nutzbar), v = prognosen[0][1];
+  $("pruefung").innerHTML = `<h2>Wie gut sind die Prognosen?</h2><p class="breit">${ja ? "Die Richtung war in mindestens einem Zeitraum etwas besser vorhersagbar als durch reine Häufigkeit." : "Ob eine Aktie steigt oder fällt, konnte das Modell nicht verlässlich vorhersagen. Es war nicht klar besser als die schlichte Durchschnittshäufigkeit, deshalb zeigt das Dashboard keine Richtung an."} Die Kursspannen kannst du als Maß für übliche Schwankungen nutzen.</p>
+  <p class="breit" style="margin-top:8px"><b>Saisonalität:</b> ${prognosen.map(([h, g]) => `Für ${h} wurde die Prognose mit Saisonmustern ${g.vorteil_mit > g.vorteil_ohne ? "besser" : "nicht besser"}`).join(". ")}. ${prognosen.some(([, g]) => g.nutzbar && g.variante === "mit") ? "Wo sie hilft, fließt sie in die angezeigte Chance ein." : "Sie steht deshalb nur zur Information bei jeder Aktie und beeinflusst keine Empfehlung."}</p>
+  <div class="rahmen"><table style="margin-top:10px"><thead><tr>${["Zeitraum", "Richtung", "Vorteil ohne Saison", "Vorteil mit Saison", "Jahre besser als Durchschnitt", "Kurse tatsächlich gestiegen", "Kurs in der 80-%-Spanne", "davon ruhige Aktien"].map(t => `<th style="padding:8px 12px">${t}</th>`).join("")}</tr></thead><tbody>${prognosen.map(([h, g]) => `<tr><td>${h}</td><td>${g.nutzbar ? "✓ nutzbar" : "✕ nicht nutzbar"}</td><td>${pct(g.vorteil_ohne, 2)}</td><td>${pct(g.vorteil_mit, 2)}</td><td>${g.jahre_besser} von ${g.jahre}</td><td>${pctO(g.eingetreten, 0)}</td><td>${pctO(g.spanne_trifft, 0)}</td><td>${pctO(g.spanne_ruhig, 0)}</td></tr>`).join("")}</tbody></table></div>
+  <div class="bt">${prognosen.map(([h, g]) => `<div class="rahmen"><h3>${h}: gesagt und eingetreten</h3><table><thead><tr>${["Modell sagte", "Im Mittel", "Wirklich gestiegen", "Fälle"].map(t => `<th style="padding:8px 12px">${t}</th>`).join("")}</tr></thead><tbody>${g.stufen.map(s => `<tr><td>${num(s.von * 100, 0)}–${num(s.bis * 100, 0)} %</td><td>${pctO(s.gesagt, 0)}</td><td>${pctO(s.eingetreten, 0)}</td><td>${num(s.n, 0)}</td></tr>`).join("")}</tbody></table></div>`).join("")}</div>
+  <p class="leise breit" style="margin-top:12px">Geprüft für ${v.von} bis ${v.bis}. Für jedes Jahr lernte das Modell nur aus früheren Jahren. Vorteil heißt: um so viel Prozent kleiner war der Prognosefehler als beim Durchschnitt (Brier-Score), ein Minus bedeutet schlechter. Als nutzbar gilt die Richtung nur bei einem Vorteil, der in mindestens 60 % der Jahre auftritt und klar über Zufall liegt. Die Fälle überschneiden sich zeitlich, es sind also weit weniger unabhängige Beobachtungen als die Fallzahl vermuten lässt. Die Watchlist besteht aus heutigen Gewinnern, darum sind die Chancen auf steigende Kurse eher zu hoch angesetzt. Nachrichten und Quartalszahlen kennt das Modell nicht.</p>`;
+}
+
+// ---------- Detailansicht ----------
+function detail() {
+  const a = D.aktien.find(x => x.ticker === zustand.wahl); if (!a) return;
+  const reihen = ["Kurs", "50-Tage-Linie", "200-Tage-Linie"].map((name, i) => ({name, farbe: FARBEN[i], werte: a.chart[i]}));
+  const meter = (n, v) => `<div class="meter"><span>${n}</span><div><i style="width:${v ?? 0}%"></i></div><b>${num(v, 0)}</b></div>`;
+  const kz = [["KGV (erwartet)", a.kz.kgv == null ? "Verlust / k. A." : num(a.kz.kgv, 1)], ["EV/EBITDA", num(a.kz.ev_ebitda, 1)], ["Cashflow-Rendite", pctO(a.kz.fcf_rendite)], ["Eigenkapitalrendite", pctO(a.kz.roe)], ["Gewinnmarge", pctO(a.kz.marge)], ["Schulden / Eigenkapital", a.kz.verschuldung == null ? "–" : num(a.kz.verschuldung, 0) + " %"], ["Umsatzwachstum", pct(a.kz.umsatzwachstum)], ["Gewinnwachstum", pct(a.kz.gewinnwachstum)], ["Dividendenrendite", a.dividende == null ? "–" : num(a.dividende, 1) + " %"], ["RSI (14 Tage)", num(a.rsi, 0)], ["Schwankung pro Jahr", pctO(a.vola, 0)], ["Quartalszahlen", a.tage_bis_zahlen == null ? "–" : `in ${a.tage_bis_zahlen} Tagen`]];
+  const mitPlan = a.plan && a.signal !== "Meiden", w = a.waehrung;
+  $("detail").innerHTML = `<div class="kopf"><div><h2>${esc(a.name)}</h2><p class="leise">${esc(a.ticker)} · ${esc(a.sektor)} · ${esc(a.region)}</p></div><div><div class="kurs">${geld(a.kurs, w)}</div><div class="${ri(a.tag)}" style="text-align:right">${pct(a.tag)}</div></div></div>
+  <p class="aktion">${sig(a.signal)} ${a.signal_seit ? `<span class="leise" style="font-weight:400">${a.signal_vorher ? `seit ${a.signal_seit}, vorher ${esc(a.signal_vorher)}` : `unverändert seit Beginn der Aufzeichnung (${a.signal_seit})`}</span>` : ""}</p><p>${esc(a.aktion)}</p>
+  <ul>${a.warnungen.map(t => `<li data-z="!">${esc(t)}</li>`).join("")}${a.gruende.map(t => `<li data-z="${t[0] === "+" ? "+" : "–"}">${esc(t.slice(1))}</li>`).join("")}</ul>
+  ${prognoseHtml(a)}
+  ${legende(reihen)}<div id="kurschart"></div>
+  ${mitPlan ? `<h3>${a.signal === "Kriterien erfüllt" ? "Handelsplan" : "Marken auf Basis des aktuellen Kurses"}</h3><div class="plan"><div><span>Einstiegszone</span><b>${num(a.plan.einstieg_von)}–${geld(a.plan.einstieg_bis, w)}</b></div><div><span>${D.cfg.stop_empfehlen ? "Stop-Loss" : "Risikomarke (Stop)"}</span><b>${geld(a.plan.stop, w)}</b> ${pct(a.plan.stop / a.kurs - 1)}</div><div><span>Gewinnmarke</span><b>${geld(a.plan.ziel, w)}</b> ${pct(a.plan.ziel / a.kurs - 1)}</div></div>` : ""}
+  ${a.signal === "Kriterien erfüllt" ? `<h3>Positionsgröße</h3><div class="rechner"><label>Depotwert in €<input id="depot" type="number" min="0" step="500"></label><label>Risiko je Trade in %<input id="risiko" type="number" min="0.1" max="10" step="0.1"></label><label>Max. Anteil in %<input id="anteil" type="number" min="1" max="100"></label></div><p id="groesse" style="margin-top:8px"></p>` : ""}
+  <h3>Punkte im Vergleich zur Watchlist (0–100)</h3>${meter("Technik", a.technik)}${Object.entries(a.teil).map(([n, v]) => meter(n, v)).join("")}
+  <h3>Kennzahlen</h3><div class="kz">${kz.map(([n, v]) => `<div><span>${n}</span>${v}</div>`).join("")}</div>`;
+  linien($("kurschart"), D.tage, reihen, {format: v => geld(v, w), label: `Kursverlauf ${a.name}, 12 Monate`});
+  if (a.signal === "Kriterien erfüllt") {
+    const felder = {depot: 10000, risiko: 1, anteil: 10};
+    const rechne = () => { const [d, r, m] = Object.keys(felder).map(k => Math.max(0, +$(k).value || 0)), fx = D.fx[w];
+      if (!fx) { $("groesse").textContent = "Kein Wechselkurs verfügbar."; return; }
+      const preis = a.kurs / fx, verlust = (a.kurs - a.plan.stop) / fx, st = Math.floor(Math.min(d * r / 100 / verlust, d * m / 100 / preis));
+      $("groesse").innerHTML = st ? `<b>${num(st, 0)} Stück</b> für rund ${num(st * preis, 0)} €. Verlust an der Risikomarke: etwa ${num(st * verlust, 0)} €.` : `Mit diesen Vorgaben passt keine ganze Aktie (Kurs ${num(preis, 0)} €).`; };
+    for (const k in felder) { $(k).value = merke.get(k, felder[k]); $(k).oninput = () => { merke.set(k, $(k).value); rechne(); }; }
+    rechne();
+  }
+}
+
+// ---------- Backtest ----------
+function backtest() {
+  const b = D.backtest; if (!b) { $("backtest").innerHTML = "<h2>Backtest</h2><p>Zu wenig Historie für einen Backtest.</p>"; return; }
+  const r = b.reihen.map((x, i) => ({...x, farbe: FARBEN[i]})), [s, w] = r, besser = s.rendite > w.rendite && s.sharpe > w.sharpe;
+  $("backtest").innerHTML = `<h2>${besser ? "Backtest: Die technische Auswahl lag vor der Watchlist" : "Backtest: Die technische Auswahl brachte keinen klaren Vorteil"}</h2>
+  <p class="breit">Monatlich die ${D.cfg.backtest_positionen} technisch stärksten Aktien, nach ${num(D.cfg.backtest_kosten_pro_umsatz * 100, 1)} % Kosten je Umsatz: ${pctO(s.rendite)} pro Jahr. Alle Aktien der Watchlist zu gleichen Teilen: ${pctO(w.rendite)} pro Jahr.</p>
+  <div class="bt"><div>${legende(r)}<div id="btchart"></div><p class="leise">Wert von 100 zu Beginn, Dividenden eingerechnet</p></div>
+  <div><div class="rahmen"><table><thead><tr>${["", "Pro Jahr", "Sharpe", "Größter Verlust"].map(t => `<th style="padding:8px 12px">${t}</th>`).join("")}</tr></thead><tbody>${r.map(x => `<tr><td>${esc(x.name)}</td><td>${pctO(x.rendite)}</td><td>${num(x.sharpe)}</td><td>${pctO(x.max_verlust, 0)}</td></tr>`).join("")}</tbody></table></div>
+  <ul class="leise" style="margin-top:12px"><li data-z="!">Getestet ist nur die Technik-Punktzahl. Für Fundamentaldaten und Gewinnmarken gibt es keinen historischen Nachweis. Stop und Marktfilter sind unten getrennt geprüft.</li><li data-z="!">Die Watchlist enthält heutige Gewinner. Alle Werte außer dem S&P 500 sind dadurch geschönt. Aussagekräftig ist nur der Abstand zwischen Auswahl und Watchlist.</li><li data-z="!">Wechselkurse und Steuern sind nicht berücksichtigt.</li></ul></div></div>`;
+  linien($("btchart"), b.tage, r, {hoehe: 260, format: v => num(v, 0), label: "Wertentwicklung im Backtest"});
+}
+const c = D.cfg;
+$("methode").innerHTML = `<p>Die Gesamtpunktzahl besteht zu ${num(c.gewicht_technik * 100, 0)} % aus Technik (Trend, 6- und 12-Monats-Momentum, geringe Schwankung) und zu ${num(c.gewicht_fundamental * 100, 0)} % aus Fundamentaldaten (Bewertung, Qualität, Wachstum).</p>
+<ul><li data-z="✓"><b>Kriterien erfüllt:</b> mindestens ${c.schwelle_kauf} Punkte, Fundamental mindestens ${c.min_fundamental_fuer_kauf}, Kurs über der 200-Tage-Linie und kein Wartegrund.</li><li data-z="!"><b>Abwarten:</b> gleiche Stärke, aber überhitzt, Quartalszahlen in ${c.tage_vor_quartalszahlen} Tagen oder weniger${c.marktfilter_blockiert ? ", oder der Heimatindex liegt unter seiner 200-Tage-Linie" : ""}.</li><li data-z="="><b>Halten:</b> alles dazwischen.</li><li data-z="✕"><b>Meiden:</b> unter ${c.schwelle_meiden} Punkten, im Abwärtstrend unter ${c.schwelle_meiden + 10}.</li></ul>
+<p style="margin-top:8px">Die Risikomarke liegt ${num(c.stop_in_atr, 1)} durchschnittliche Tagesspannen unter dem Kurs, die Gewinnmarke beim ${num(c.ziel_chance_risiko, 1)}-Fachen des Risikos. Sie ist eine Rechengröße, keine Prognose. Alle Schwellen stehen in config.json.</p>
+<p class="leise" style="margin-top:8px">Regelbasierte Auswertung von Yahoo-Finance-Daten, die verzögert oder fehlerhaft sein können. Keine persönliche Anlageberatung: Deine finanzielle Lage fließt nicht ein.${D.ohne.length ? " Ohne Kursdaten: " + esc(D.ohne.join(", ")) + "." : ""}</p>`;
+// ---------- Saisonkalender ----------
+const K = D.saison, nach = Object.fromEntries(D.aktien.map(a => [a.ticker, a]));
+const tag = s => s.split("-").reverse().join(".");
+const sz = {richtung: "", suche: "", spalte: "wahrscheinlich", ab: true, offen: null};
+const SSP = [["ticker", "Aktie"], ["richtung", "Muster"], ["start", "Zeitraum"], ["quote", "In Vorjahren"], ["wahrscheinlich", "Geprüfte Chance"], ["mittel", "Mittlere Bewegung"], ["stop_abstand", "Stop-Loss"]];
+function saisonListe() {
+  const q = sz.suche.trim().toLowerCase(), ri = sz.ab ? -1 : 1;
+  const r = K.ereignisse.filter(e => (!sz.richtung || e.richtung === sz.richtung) && (!q || (e.ticker + " " + nach[e.ticker].name).toLowerCase().includes(q)));
+  r.sort((a, b) => { const x = a[sz.spalte], y = b[sz.spalte]; return (typeof x === "string" ? x.localeCompare(y) : x - y) * ri || b.quote - a.quote || a.start.localeCompare(b.start); });
+  $("skopf").innerHTML = SSP.map(([k, t]) => `<th ${k === sz.spalte ? `aria-sort="${sz.ab ? "descending" : "ascending"}"` : ""}><button data-sp="${k}">${t}${k === sz.spalte ? (sz.ab ? " ↓" : " ↑") : ""}</button></th>`).join("");
+  $("szeilen").innerHTML = r.map(e => { const a = nach[e.ticker], hoch = e.richtung === "steigt", id = e.ticker + e.richtung, auf = sz.offen === id;
+    return `<tr class="zeile" tabindex="0" data-id="${esc(id)}" aria-expanded="${auf}"><td><b>${esc(e.ticker)}</b><span class="name">${esc(a.name)}</span></td>
+    <td>${hoch ? "▲ steigend" : "▼ fallend"}</td><td>${tag(e.start)} – ${tag(e.ende)}</td><td>${e.treffer} von ${e.jahre}<span class="leise">${pctO(e.quote, 0)}</span></td>
+    <td><b>${pctO(e.wahrscheinlich, 0)}</b><span class="leise">für ${hoch ? "Anstieg" : "Rückgang"}</span></td><td class="${ri_(e.mittel)}">${pct(e.mittel)}</td>
+    <td>${geld(e.stop, a.waehrung)}<span class="leise">${pctO(e.stop_abstand)} ${hoch ? "unter" : "über"} Einstieg</span></td></tr>` +
+    (auf ? `<tr class="auf"><td colspan="7"><p style="margin-bottom:8px">${hoch ? `Wer dem Muster folgt, steigt um den ${tag(e.start)} ein, setzt den Stop ${pctO(e.stop_abstand)} unter den Einstiegskurs und steigt spätestens am ${tag(e.ende)} aus.` : `In diesem Zeitraum keinen Neukauf planen. Der Stop über dem Kurs gilt nur für Short-Positionen.`}</p><div class="jahre">${e.verlauf.map(([j, v]) => `<span>${j}: <span class="${ri_(v)}" style="min-width:0">${pct(v)}</span></span>`).join("")}</div></td></tr>` : ""); }).join("");
+  $("sleer").hidden = r.length > 0;
+}
+const ri_ = ri;
+function saisonStart() {
+  const P = Object.entries(K.pruefung), gut = P.filter(([, g]) => g.bestaetigt), wort = {steigt: "Steigende Muster", "fällt": "Fallende Muster"};
+  $("sinfo").innerHTML = `<h2>${!P.length ? "Zu wenig Historie für den Saisonkalender" : gut.length ? "Saisonmuster hatten im Test teilweise einen Vorteil" : "Saisonmuster hatten im Test keinen Vorteil"}</h2>
+  <p class="breit">Das Tool sucht Zeiträume, in denen eine Aktie in mindestens 75 % der Vorjahre in dieselbe Richtung lief. Danach hat es geprüft, wie oft solche Muster im nächsten Jahr wirklich eintraten. Diese <b>geprüfte Chance</b> ist die Zahl, auf die es ankommt.</p>
+  <div class="rahmen"><table style="margin-top:10px"><thead><tr>${["", "In Vorjahren eingetreten", "Im nächsten Jahr eingetreten", "Alle Aktien, gleicher Zeitraum", "Mittlerer Ertrag ohne Stop", "Mit Stop", "Stop ausgelöst", "Geprüfte Fälle"].map(t => `<th style="padding:8px 12px">${t}</th>`).join("")}</tr></thead><tbody>${P.map(([n, g]) => `<tr><td>${wort[n]}</td><td>${pctO(g.versprochen, 0)}</td><td><b>${pctO(g.eingetreten, 0)}</b></td><td>${pctO(g.alle, 0)}</td><td>${pct(g.rendite)}</td><td>${pct(g.rendite_stop)}</td><td>${pctO(g.ausgestoppt, 0)}</td><td>${num(g.faelle, 0)}</td></tr>`).join("")}</tbody></table></div>`;
+  const n = r => K.ereignisse.filter(e => !r || e.richtung === r).length;
+  $("sfilter").innerHTML = [["", "Alle"], ["steigt", "▲ Steigend"], ["fällt", "▼ Fallend"]].map(([k, t]) => `<button data-r="${k}" aria-pressed="${k === ""}">${t} ${n(k)}</button>`).join("") + `<input id="ssuche" type="search" placeholder="Name oder Kürzel" aria-label="Suche im Saisonkalender">`;
+  $("sfilter").onclick = e => { const b = e.target.closest("button"); if (!b) return; sz.richtung = b.dataset.r; for (const x of $("sfilter").querySelectorAll("button")) x.setAttribute("aria-pressed", x === b); saisonListe(); };
+  $("ssuche").oninput = e => { sz.suche = e.target.value; saisonListe(); };
+  $("skopf").onclick = e => { const b = e.target.closest("button"); if (!b) return; const s = b.dataset.sp; if (sz.spalte === s) sz.ab = !sz.ab; else { sz.spalte = s; sz.ab = !["ticker", "richtung", "start", "stop_abstand"].includes(s); } saisonListe(); };
+  const um = tr => { if (!tr) return; const id = tr.dataset.id; sz.offen = sz.offen === id ? null : id; saisonListe(); [...$("szeilen").querySelectorAll("tr.zeile")].find(x => x.dataset.id === id)?.focus({preventScroll: true}); };
+  $("szeilen").onclick = e => um(e.target.closest("tr.zeile"));
+  $("szeilen").onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); um(e.target.closest("tr.zeile")); } };
+  const j = P[0]?.[1];
+  $("sfuss").textContent = `Gezeigt wird je Aktie und Richtung das stärkste Muster mit Beginn in den nächsten 8 Wochen. Die geprüfte Chance gilt für die ganze Gruppe ähnlich starker Muster, nicht für die einzelne Aktie. Der Stop liegt so weit entfernt, dass ihn 80 % der erfolgreichen Vorjahre nicht berührt hätten (mindestens 3 %, höchstens 25 %); der Betrag bezieht sich auf den heutigen Kurs und muss beim Einstieg neu berechnet werden.${j ? ` Geprüft für ${j.von} bis ${j.bis}, ohne Handelskosten. Die Watchlist enthält heutige Gewinner, Anstiege sind daher überzeichnet.` : ""}`;
+  saisonListe();
+}
+const REITER = ["aktien", "depot", "saison", "bilanz"];
+for (const n of REITER) $("t-" + n).onclick = () => { for (const m of REITER) { $("b-" + m).hidden = m !== n; $("t-" + m).setAttribute("aria-selected", m === n); } if (n === "aktien") { detail(); backtest(); } };
+
+// ---------- Regeltest ----------
+function regeln() {
+  const g = D.regeln; if (!g) { $("regeln").hidden = true; return; }
+  const v = g.varianten, n = {ohne: "Ohne beides", stop: "Mit Stop", filter: "Mit Marktfilter", beide: "Mit beidem"};
+  $("regeln").innerHTML = `<h2>Helfen Stop und Marktfilter?</h2>
+  <p class="breit"><b>Stop:</b> ${v.stop.hilft ? "Er verbesserte das Ergebnis in beiden Testhälften." : `Er ${v.stop.rendite < v.ohne.rendite ? `senkte den Ertrag von ${pctO(v.ohne.rendite)} auf ${pctO(v.stop.rendite)} pro Jahr` : "brachte keinen verlässlichen Vorteil"}. Die Marke dient deshalb vor allem dazu, die Positionsgröße zu bestimmen.`}</p>
+  <p class="breit"><b>Marktfilter:</b> ${v.filter.hilft ? "Er verbesserte das Ergebnis in beiden Testhälften." : "Er verbesserte das Verhältnis von Ertrag zu Schwankung nicht in beiden Testhälften."} Der größte Verlust lag mit Filter bei ${pctO(v.filter.max_verlust, 0)}, ohne bei ${pctO(v.ohne.max_verlust, 0)}. ${D.cfg.marktfilter_blockiert ? "Er stuft Aktien auf „Abwarten“ zurück." : "Er erscheint als Warnhinweis und blockiert keine Aktie."}</p>
+  <div class="rahmen"><table style="margin-top:10px"><thead><tr>${["", "Pro Jahr", "Schwankung", "Größter Verlust", "Sharpe gesamt", `Sharpe ${g.von}–${g.mitte}`, `Sharpe ${g.mitte}–${g.bis}`].map(t => `<th style="padding:8px 12px">${t}</th>`).join("")}</tr></thead><tbody>${Object.entries(v).map(([k, x]) => `<tr><td>${n[k]}</td><td>${pctO(x.rendite)}</td><td>${pctO(x.vola, 0)}</td><td>${pctO(x.max_verlust, 0)}</td><td>${num(x.sharpe)}</td><td>${num(x.sharpe_1)}</td><td>${num(x.sharpe_2)}</td></tr>`).join("")}</tbody></table></div>
+  <p class="leise breit" style="margin-top:12px">Getestet mit den ${D.cfg.backtest_positionen} technisch stärksten Aktien je Monat. Nach einem Stop bleibt das Geld bis Monatsende in Cash. Sharpe ist der Ertrag je Schwankung, höher ist besser. Die Erträge sind überzeichnet, weil die Watchlist aus heutigen Gewinnern besteht.</p>`;
+}
+
+// ---------- Trefferbilanz ----------
+function bilanz() {
+  const b = D.bilanz, jung = b.wochen < b.min_wochen, zr = ["1 Monat", "3 Monate", "bis heute"].filter(z => b.gruppen.some(g => g.zeitraum === z));
+  $("bilanz").innerHTML = `<h2>Was wurde aus den Signalen?</h2><p class="breit">Hier misst sich das Tool an seinen eigenen Signalen. Verglichen wird in Euro mit einem Welt-ETF (iShares Core MSCI World). Gekauft wird rechnerisch zum Schlusskurs am Tag nach dem Signal, ohne Kosten.</p>
+  <p class="breit" style="margin-top:8px"><b>${jung ? "Noch zu früh für ein Urteil." : "Genug Wochen für eine erste Einschätzung."}</b> ${b.seit ? `Aufgezeichnet seit ${b.seit}` : "Aufgezeichnet"}, bisher ${b.wochen} ${b.wochen === 1 ? "Woche" : "Wochen"}${jung ? ` von mindestens ${b.min_wochen}` : ""}. Starte das Tool etwa einmal pro Woche, damit keine Lücken entstehen.</p>
+  ${zr.length ? zr.map(z => `<h3>${z === "bis heute" ? "Vom Signal bis heute" : "Nach " + (z === "1 Monat" ? "1 Monat" : "3 Monaten")}</h3><div class="rahmen"><table><thead><tr>${["Signal", "Rendite im Mittel", "Mehr als der ETF", "Besser als der ETF", "Signale", "Wochen"].map(t => `<th style="padding:8px 12px">${t}</th>`).join("")}</tr></thead><tbody>${b.gruppen.filter(g => g.zeitraum === z).sort((x, y) => rang.indexOf(x.signal) - rang.indexOf(y.signal)).map(g => `<tr><td>${sig(g.signal)}</td><td>${pct(g.rendite)}</td><td class="${ri(g.mehr)}">${pct(g.mehr)}</td><td>${pctO(g.besser, 0)}</td><td>${num(g.faelle, 0)}</td><td>${g.wochen}</td></tr>`).join("")}</tbody></table></div>`).join("") : `<p style="margin-top:16px">Die ersten Ergebnisse erscheinen, sobald nach einem Signal mindestens zwei Handelstage vergangen sind.</p>`}
+  <p class="leise breit" style="margin-top:12px">Die Signale taugen etwas, wenn „Kriterien erfüllt“ über viele Wochen deutlich mehr bringt als der ETF und als „Meiden“.</p>`;
+}
+
+// ---------- Depot ----------
+const zahl = x => typeof x === "number" && isFinite(x) && x > 0;
+const gueltig = p => p && typeof p.ticker === "string" && zahl(p.st) && zahl(p.kauf) && zahl(p.stop);
+let depot = []; try { depot = JSON.parse(merke.get("depot_positionen", "[]")).filter(gueltig); } catch {}
+const kursEur = a => a && D.fx[a.waehrung] ? a.kurs / D.fx[a.waehrung] : null;
+const eur = (x, n = 0) => x == null ? "–" : num(x, n) + " €";
+const vz = x => (x > 0 ? "+" : "") + eur(x);
+const runde = x => +x.toPrecision(6);
+function depotSpeichern() { $("dfehler").textContent = merke.set("depot_positionen", JSON.stringify(depot)) ? "" : "Dieser Browser erlaubt kein Speichern. Bitte sichere dein Depot als Datei."; depotZeigen(); }
+function hinweise(p, a, k) {
+  const h = []; if (k <= p.stop) h.push("Kurs unter deiner Risikomarke: Position überprüfen"); else if (k / p.stop - 1 < .03) h.push(`Nur noch ${pctO(1 - p.stop / k)} bis zur Risikomarke`);
+  if (a.signal === "Meiden") h.push("Signal steht auf Meiden");
+  if (p.signal && p.signal !== a.signal) h.push(`Signal geändert: ${p.signal} → ${a.signal}`);
+  if (a.tage_bis_zahlen != null && a.tage_bis_zahlen <= 14) h.push(a.tage_bis_zahlen === 0 ? "Quartalszahlen heute" : a.tage_bis_zahlen === 1 ? "Quartalszahlen morgen" : `Quartalszahlen in ${a.tage_bis_zahlen} Tagen`);
+  return h;
+}
+function depotZeigen() {
+  const z = depot.map((p, i) => { const a = nach[p.ticker], k = kursEur(a); return {p, i, a, k, wert: k == null ? null : p.st * k}; });
+  const ok = z.filter(x => x.wert != null), W = ok.reduce((s, x) => s + x.wert, 0), K0 = ok.reduce((s, x) => s + x.p.st * x.p.kauf, 0);
+  $("dpositionen").innerHTML = z.length ? `<table class="positionen"><thead><tr>${["Aktie", "Signal", "Stück", "Kaufkurs €", "Kurs", "Wert", "Gewinn", "Risikomarke €", "Hinweise", ""].map((t, i) => `<th style="padding:8px 12px${i === 8 ? ";text-align:left" : ""}">${t}</th>`).join("")}</tr></thead><tbody>${z.map(({p, i, a, k, wert}) => { const feld = (f, n) => `<td data-l="${n}${f === "st" ? "" : " €"}"><input type="number" min="0.0001" step="any" data-i="${i}" data-f="${f}" value="${p[f]}" aria-label="${n} ${esc(p.ticker)}"></td>`, g = wert == null ? null : wert - p.st * p.kauf, h = a && k != null ? hinweise(p, a, k) : ["Nicht in der Auswertung. Kürzel in watchlist.txt ergänzen und neu starten."];
+    return `<tr><td><b>${esc(p.ticker)}</b><span class="name">${esc(a?.name ?? "")}</span></td><td>${a ? sig(a.signal) : "–"}</td>${feld("st", "Stück")}${feld("kauf", "Kaufkurs")}<td data-l="Kurs">${eur(k, 2)}</td><td data-l="Wert">${eur(wert)}</td><td data-l="Gewinn" class="${ri(g)}">${g == null ? "–" : vz(g)}<br>${g == null ? "" : pct(k / p.kauf - 1)}</td>${feld("stop", "Risikomarke")}<td class="hinweise" data-l="Hinweise">${h.length ? h.map(esc).join("<br>") : "–"}</td><td><button data-weg="${i}" aria-label="${esc(p.ticker)} entfernen">Entfernen</button></td></tr>`; }).join("")}</tbody></table>` : `<p style="margin-top:6px">Noch keine Positionen. Trage unten deine erste Aktie ein.</p>`;
+  const risiko = ok.reduce((s, x) => s + x.p.st * Math.max(0, x.k - x.p.stop), 0);
+  $("duebersicht").innerHTML = `<h2>Mein Depot</h2>${W ? `<div class="kacheln"><div><span>Wert</span><b>${eur(W)}</b></div><div><span>Gewinn seit Kauf</span><b class="${ri(W - K0)}">${vz(W - K0)}</b> ${pct(W / K0 - 1)}</div><div><span>Verlust, wenn alle Risikomarken erreicht werden</span><b>${eur(risiko)}</b> ${pctO(risiko / W)}</div></div><p class="leise" style="margin-top:8px">Kurse bis ${D.stand}. Dividenden, Gebühren und Steuern sind nicht enthalten.</p>` : `<p class="breit">Trage deine Aktien ein. Du siehst dann Gewinn und Verlust, geänderte Signale, anstehende Quartalszahlen und Klumpenrisiken.</p>`}`;
+  klumpen(ok, W);
+}
+const kIdx = Object.fromEntries(D.korr.namen.map((n, i) => [n, i]));
+const korr = (x, y) => x === y ? 1 : D.korr.werte[kIdx[x]]?.[kIdx[y]] ?? null;
+function klumpen(ok, W) {
+  $("dklumpen").hidden = !W; if (!W) return;
+  const c = D.cfg, summe = f => { const m = new Map(); for (const x of ok) m.set(f(x), (m.get(f(x)) ?? 0) + x.wert / W); return [...m].sort((a, b) => b[1] - a[1]); };
+  const jeAktie = summe(x => x.p.ticker), jeSektor = summe(x => x.a.sektor), jeRegion = summe(x => x.a.region), w = [];
+  const pruefe = (liste, max, text) => { for (const [n, v] of liste) if (v > max) w.push(`${text(n)} macht ${pctO(v, 0)} aus (Richtwert: höchstens ${pctO(max, 0)})`); };
+  pruefe(jeAktie, c.depot_max_aktie, n => n); pruefe(jeSektor, c.depot_max_sektor, n => `Die Branche ${n}`); pruefe(jeRegion, c.depot_max_region, n => `Die Region ${n}`);
+  const paare = []; jeAktie.forEach(([x], i) => jeAktie.slice(i + 1).forEach(([y]) => { const k = korr(x, y); if (k != null && k >= c.depot_max_korrelation) paare.push([x, y, k]); }));
+  paare.sort((a, b) => b[2] - a[2]); for (const [x, y, k] of paare.slice(0, 5)) w.push(`${x} und ${y} bewegen sich fast gleich (Korrelation ${num(k)})`);
+  if (paare.length > 5) w.push(`${paare.length - 5} weitere Paare bewegen sich ebenfalls fast gleich`);
+  const mitVola = jeAktie.every(([x]) => nach[x].vola != null); let v2 = 0;
+  for (const [x, a] of jeAktie) for (const [y, b] of jeAktie) v2 += a * b * nach[x].vola * nach[y].vola * (korr(x, y) ?? .5);
+  const v = Math.sqrt(Math.max(0, v2)), einzeln = jeAktie.reduce((s, [x, a]) => s + a * nach[x].vola, 0);
+  const balken = (t, l) => `<div><h3>${t}</h3>${l.slice(0, 8).map(([n, x]) => `<div class="anteil"><span>${esc(n)}</span><div><i style="width:${x * 100}%"></i></div><b>${pctO(x, 0)}</b></div>`).join("")}${l.length > 8 ? `<p class="leise">und ${l.length - 8} weitere</p>` : ""}</div>`;
+  $("dklumpen").innerHTML = `<h2>${w.length ? "Klumpenrisiken" : "Keine auffälligen Klumpenrisiken"}</h2>${w.length ? `<ul>${w.map(t => `<li data-z="!">${esc(t)}</li>`).join("")}</ul>` : ""}
+  ${mitVola ? `<p class="breit" style="margin-top:10px">Dein Depot schwankt geschätzt um ${pctO(v, 0)} pro Jahr, das sind rund ${eur(v * W)}. ${jeAktie.length > 1 ? `Ohne die Streuung wären es ${pctO(einzeln, 0)}.` : ""} In schlechten Jahren kann es deutlich mehr sein.</p>` : ""}
+  <div class="bt" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))">${balken("Aktien", jeAktie)}${balken("Branchen", jeSektor)}${balken("Regionen", jeRegion)}</div>
+  <p class="leise breit" style="margin-top:12px">Betrachtet werden nur die eingetragenen Aktien, nicht Cash oder ETFs. Die Richtwerte sind gängige Faustregeln und stehen in config.json.</p>`;
+}
+$("dliste").innerHTML = D.aktien.map(a => `<option value="${esc(a.ticker)}">${esc(a.name)}</option>`).join("");
+$("dneu").onsubmit = e => { e.preventDefault(); const f = e.target.elements, q = f.ticker.value.trim().toLowerCase();
+  const treffer = D.aktien.filter(a => a.ticker.toLowerCase() === q), a = treffer[0] ?? (l => l.length === 1 ? l[0] : null)(D.aktien.filter(a => a.name.toLowerCase().includes(q)));
+  if (!a) { $("dfehler").textContent = "Diese Aktie wurde nicht eindeutig gefunden. Wähle ein Kürzel aus der Liste oder ergänze es in watchlist.txt."; return; }
+  const k = kursEur(a), st = +f.st.value, kauf = +f.kauf.value, stop = +f.stop.value || (k != null && a.plan ? runde(a.plan.stop / D.fx[a.waehrung]) : runde(kauf * .9)), p = {ticker: a.ticker, st, kauf, stop, signal: a.signal};
+  if (!gueltig(p)) { $("dfehler").textContent = "Stück und Kaufkurs müssen größer als null sein."; return; }
+  depot.push(p); e.target.reset(); depotSpeichern(); };
+$("dpositionen").onchange = e => { const {i, f} = e.target.dataset; if (f == null) return; const v = +e.target.value; if (zahl(v)) depot[i][f] = v; depotSpeichern(); };
+$("dpositionen").onclick = e => { const i = e.target.dataset.weg; if (i == null || !confirm(`${depot[i].ticker} aus dem Depot entfernen?`)) return; depot.splice(i, 1); depotSpeichern(); };
+$("dsichern").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(depot, null, 1)], {type: "application/json"})); a.download = "depot-sicherung.json"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+$("dladen").onclick = () => $("ddatei").click();
+$("ddatei").onchange = async e => { const d = e.target.files[0]; e.target.value = ""; if (!d) return;
+  try { const n = JSON.parse(await d.text()); if (!Array.isArray(n) || !n.every(gueltig)) throw 0; if (depot.length && !confirm("Aktuelles Depot durch die Sicherung ersetzen?")) return; depot = n; depotSpeichern(); } catch { $("dfehler").textContent = "Diese Datei ist keine gültige Depot-Sicherung."; } };
+
+liste(); detail(); pruefung(); backtest(); regeln(); saisonStart(); bilanz(); depotZeigen();
+let t; let breite = innerWidth; addEventListener("resize", () => { if (innerWidth === breite) return; breite = innerWidth; clearTimeout(t); t = setTimeout(() => { if ($("b-aktien").hidden) return; detail(); backtest(); }, 150); });
+</script>
+</body>
+</html>

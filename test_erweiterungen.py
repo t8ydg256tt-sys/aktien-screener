@@ -1,0 +1,95 @@
+import numpy as np
+import pandas as pd
+import pytest
+
+import analyse as an
+import bilanz as B
+import daten
+import regeln as G
+from test_analyse import zufallskurse
+
+
+def test_ohne_stop_gleich_wie_analyse():
+    c = zufallskurse()
+    z = G.auswahl(c, 10)
+    pd.testing.assert_series_equal(G.simuliere(c, c, c, z, 0.002), an.simuliere(c, z, 0.002))
+
+
+def test_stop_begrenzt_verlust_und_parkt_in_cash():
+    c = pd.DataFrame({"X": [100.0, 100, 90, 50, 200]}, index=pd.bdate_range("2024-01-01", periods=5))
+    ab = pd.DataFrame(0.05, c.index, c.columns)
+    s = G.simuliere(c, c + 6, c - 6, {c.index[0]: pd.Series({"X": 1.0})}, 0.0, ab)
+    assert s.tolist() == pytest.approx([1, 0.95, 0.95, 0.95])
+
+
+def test_umbau_nach_stop_kostet_neuen_kauf():
+    c = pd.DataFrame({"X": [100.0, 100, 80, 80, 80]}, index=pd.bdate_range("2024-01-01", periods=5))
+    g = pd.Series({"X": 1.0})
+    s = G.simuliere(c, c, c, {c.index[0]: g, c.index[2]: g}, 0.01, pd.DataFrame(0.05, c.index, c.columns))
+    assert s.iloc[-1] == pytest.approx(0.99 * 0.80 * 0.99 * 0.99)
+
+
+def verlauf(zeilen):
+    v = pd.DataFrame(zeilen, columns=["datum", "ticker", "signal"])
+    v["tag"] = pd.to_datetime(v.datum, format="%d.%m.%Y")
+    return v
+
+
+def test_bilanz_kauft_am_folgetag_und_vergleicht_mit_etf():
+    i = pd.bdate_range("2024-01-01", periods=30)
+    k = pd.DataFrame({"X": [50.0, 100] + [110.0] * 28}, index=i)
+    etf = pd.Series([100.0, 100] + [105.0] * 28, index=i)
+    e = B.werte_aus(verlauf([("01.01.2024", "X", an.KAUF), ("02.01.2024", "X", an.KAUF)]), k, etf)
+    monat = next(g for g in e["gruppen"] if g["zeitraum"] == "1 Monat")
+    assert monat["faelle"] == 1  # zweites Signal derselben Woche zählt nicht
+    assert (monat["rendite"], monat["mehr"]) == (pytest.approx(0.10), pytest.approx(0.05))
+
+
+def test_bilanz_ohne_abgelaufene_zeit():
+    i = pd.bdate_range("2024-01-01", periods=3)
+    e = B.werte_aus(verlauf([("03.01.2024", "X", an.HALTEN)]), pd.DataFrame({"X": [1.0, 1, 1]}, index=i), pd.Series([1.0] * 3, index=i))
+    assert e["gruppen"] == [] and e["wochen"] == 1
+
+
+def test_signalwechsel():
+    w = B.wechsel(verlauf([("01.01.2024", "X", "Halten"), ("02.01.2024", "X", "Meiden"), ("03.01.2024", "X", "Meiden"), ("03.01.2024", "Y", "Halten")]))
+    assert w == {"X": dict(seit="02.01.2024", vorher="Halten"), "Y": dict(seit="03.01.2024", vorher=None)}
+
+
+def test_fundamentaldaten_werden_nicht_doppelt_gesammelt(tmp_path):
+    p = tmp_path / "f.csv"
+    daten.sammle_fundamentaldaten({"X": {"_zeit": 1e9, "forwardPE": 10}}, p)
+    daten.sammle_fundamentaldaten({"X": {"_zeit": 1e9, "forwardPE": 10}}, p)
+    daten.sammle_fundamentaldaten({"X": {"_zeit": 1e9 + 2e5, "forwardPE": 12}}, p)
+    assert pd.read_csv(p).forwardPE.tolist() == [10, 12]
+
+
+def test_pruefspeicher(tmp_path):
+    p, ruf = tmp_path / "p.json", []
+    def rechne():
+        ruf.append(1)
+        return {"a": 1}
+    daten.Pruefspeicher(p)("x", rechne)
+    assert daten.Pruefspeicher(p)("x", rechne) == {"a": 1} and len(ruf) == 1
+    daten.Pruefspeicher(p, neu=True)("x", rechne)
+    assert len(ruf) == 2
+
+
+def test_regeltest_mit_kleiner_watchlist():
+    c = zufallskurse(900, 5)
+    cfg = dict(backtest_positionen=10, backtest_kosten_pro_umsatz=0.002, stop_in_atr=2.5)
+    assert G.pruefe(c, c, c, c > 0, cfg) is None
+
+
+def test_leeres_ergebnis_wird_nicht_gemerkt(tmp_path):
+    p = tmp_path / "p.json"
+    daten.Pruefspeicher(p)("x", dict)
+    assert daten.Pruefspeicher(p)("x", lambda: {"a": 1}) == {"a": 1}
+
+
+def test_pence_werden_in_euro_umgerechnet(monkeypatch):
+    import screener
+    i = pd.bdate_range("2024-01-01", periods=3)
+    monkeypatch.setattr(daten, "kurse", lambda t, z: {"Close": pd.DataFrame({x: [0.8, 0.8, 0.8] for x in t}, index=i)})
+    fx, _ = screener.wechselkurse(["GBp"], i)
+    assert fx["GBp"].iloc[-1] == pytest.approx(80) and fx["EUR"].iloc[-1] == 1

@@ -3,6 +3,7 @@ import numpy as np
 import pandas as pd
 
 import analyse as an
+import muster
 import prognose
 
 KRYPTO = "Kryptowährungen"
@@ -118,7 +119,7 @@ def werte_aus(k: dict[str, pd.DataFrame], markt: pd.Series, cfg: dict, speicher=
                 kurs=kurs, signal={1: AUF, -1: AB, 0: UNKLAR}[int(r[x])], rsi=an.rsi(k["Close"][x]), vola=float(vola[x]),
                 tag=float(eigen.pct_change().iloc[-1]), mom6=float(kurs / c.iloc[-127] - 1), mom12=float(kurs / c.iloc[-253] - 1),
                 hoch=float(c.iloc[-252:].max()), tief=float(c.iloc[-252:].min()), tage_bis_zahlen=None,
-                plan=an.plan(kurs, a, cfg), prognose=p["aktien"][x],
+                plan=an.plan(kurs, a, cfg), prognose=p["aktien"][x], muster=muster.werte_aus(eigen),
                 chart=[float(f"{v:.5g}") for v in c.iloc[-451:]]))
     return dict(werte=werte, gruppen=gruppen, stand=close.index[-1].strftime("%d.%m.%Y"),
                 tage=[d.strftime("%d.%m.%Y") for d in close.index[-252:]])

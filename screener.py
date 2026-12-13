@@ -127,7 +127,7 @@ def analysiere(cfg: dict, speicher) -> dict:
     alt = {f: d.ffill(limit=5) for f, d in lang_roh.items()}
     lang = alt["Close"]
     print("Lade Wechselkurse ...")
-    waehrungen = sorted(({waehrung(x, infos[x]) for x in ticker} | {"USD", "USX"}) - {"EUR", ""})
+    waehrungen = sorted(({waehrung(x, infos[x]) for x in ticker} | {"USD", "USX", "GBP", "CHF"}) - {"EUR", ""})
     fxv, etf = wechselkurse(waehrungen, close.index)
     fx = {w: float(fxv[w].iloc[-1]) for w in fxv}
     print("Rechne Marktfaktoren und suche Elliott-Wellen ...")
@@ -234,7 +234,7 @@ def analysiere(cfg: dict, speicher) -> dict:
     return dict(
         erstellt=datetime.now().strftime("%d.%m.%Y %H:%M"), stand=stand,
         tage=[d.strftime("%d.%m.%Y") for d in close.index[-252:]], aktien=aktien, maerkte=maerkte,
-        fx=fx, ohne=ohne, pruefung=prog["pruefung"], saison=kal, regeln=regel, markt=markt | dict(depot=mk.DEPOT_GRUPPEN),
+        fx=fx, fx_verlauf={w: fxv[w].iloc[-451:].tolist() for w in fxv}, ohne=ohne, pruefung=prog["pruefung"], saison=kal, regeln=regel, markt=markt | dict(depot=mk.DEPOT_GRUPPEN),
         tage_lang=[d.strftime("%d.%m.%Y") for d in close.index[-451:]], wellen=wellen["pruefung"],
         faktoren=speicher("faktoren", lambda: faktoren.pruefe(lang[ticker], markt_f)),
         wochen=dict(tage=woch["tage"], pruefung=woch["pruefung"]),

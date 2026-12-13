@@ -70,6 +70,7 @@ ul{margin:6px 0 0;padding:0;list-style:none}li{padding-left:20px;position:relati
 .ukarte .infos{display:grid;gap:3px;font-size:13px}.ukarte .infos>span{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--grid);padding-top:3px}.ukarte .infos>span>:last-child{text-align:right}.ukarte .infos .leise{font-size:13px;flex:none}
 .hplan{border:1px solid var(--axis);border-radius:10px;padding:14px 16px;margin:14px 0}.hplan h3{margin:0 0 8px}.hplan dl{display:grid;grid-template-columns:150px minmax(0,1fr);gap:7px 14px;margin:0;font-size:14px}.hplan dt{color:var(--ink2)}.hplan dd{margin:0}.hplan .leise{margin-top:10px}
 @media(max-width:520px){.hplan dl{grid-template-columns:minmax(0,1fr);gap:0}.hplan dd{margin-bottom:8px}}
+.mgitter{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:8px 28px;align-items:start}.mtab .muster table{width:100%;table-layout:auto}.mtab .muster th,.mtab .muster td{display:table-cell!important;width:auto!important;position:static;padding:5px 6px!important;font-size:13px;text-align:right!important;border-top:1px solid var(--grid)!important;box-shadow:none;white-space:normal!important}.mtab .muster th{font-size:12px;vertical-align:bottom}.mtab .muster th:first-child,.mtab .muster td:first-child{text-align:left!important}
 .uliste{background:var(--surface);border:1px solid var(--border);border-radius:10px;margin:10px 0 26px;overflow:hidden}.uliste h3{margin:0;padding:12px 16px 4px;font-size:13px;color:var(--ink2)}
 .uzeile{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 16px;width:100%;text-align:left;border:0;border-radius:0;border-top:1px solid var(--grid);padding:10px 16px;background:none}.uzeile:hover{background:var(--page)}.uliste>p{padding:12px 16px}.uzeile:first-child,h3+.uzeile{border-top:0}
 .knoepfe{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
@@ -123,7 +124,7 @@ input,select{font-size:16px}
 </head>
 <body>
 <main>
-<header><div><h1>Aktien-Screener</h1><p class="leise" id="stand"></p></div><div class="maerkte" id="maerkte"></div><label class="leise">Design <select id="design"><option value="auto">Automatisch</option><option value="light">Hell</option><option value="dark">Dunkel</option></select></label><button id="neuladen">Aktualisieren</button></header>
+<header><div><h1>Aktien-Screener</h1><p class="leise" id="stand"></p></div><div class="maerkte" id="maerkte"></div><label class="leise">Design <select id="design"><option value="auto">Automatisch</option><option value="light">Hell</option><option value="dark">Dunkel</option></select></label><label class="leise">Aktien in <select id="waehrung"></select></label><button id="neuladen">Aktualisieren</button></header>
 <div class="reiter" role="tablist"><button role="tab" id="t-start" aria-controls="b-start" aria-selected="true">Über&shy;sicht</button><button role="tab" id="t-aktien" aria-controls="b-aktien" aria-selected="false">Aktien</button><button role="tab" id="t-depot" aria-controls="b-depot" aria-selected="false">Mein Depot</button><button role="tab" id="t-saison" aria-controls="b-saison" aria-selected="false">Saison&shy;kalender</button><button role="tab" id="t-krypto" aria-controls="b-krypto" aria-selected="false">Krypto</button><button role="tab" id="t-markt" aria-controls="b-markt" aria-selected="false">Weitere Märkte</button><button role="tab" id="t-bilanz" aria-controls="b-bilanz" aria-selected="false">Treffer&shy;bilanz</button></div>
 <div id="b-start" role="tabpanel" aria-labelledby="t-start"></div>
 <div id="b-depot" role="tabpanel" aria-labelledby="t-depot" hidden>
@@ -139,12 +140,14 @@ input,select{font-size:16px}
 <section class="karte" id="minfo" style="margin-bottom:16px"></section>
 <div class="filter" id="mfilter"></div>
 <div class="karte rahmen" style="padding:0"><table class="mtab" id="mtab"></table></div>
+<section class="karte abschnitt" id="mmuster"></section>
 <section class="karte abschnitt" id="mpruefung"></section>
 </div>
 <div id="b-krypto" role="tabpanel" aria-labelledby="t-krypto" hidden>
 <section class="karte" id="kinfo" style="margin-bottom:16px"></section>
 <div class="filter" id="kfilter"></div>
 <div class="karte rahmen" style="padding:0"><table class="mtab" id="ktab"></table></div>
+<section class="karte abschnitt" id="kmuster"></section>
 <section class="karte abschnitt" id="kpruefung"></section>
 </div>
 <div id="b-bilanz" role="tabpanel" aria-labelledby="t-bilanz" hidden><section class="karte" id="bilanz"></section></div>
@@ -175,9 +178,9 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0)
 const num = (x, n = 2) => x == null ? "–" : x.toLocaleString("de-DE", {minimumFractionDigits: n, maximumFractionDigits: n});
 const pct = (x, n = 1) => x == null ? "–" : ((s) => /[1-9]/.test(s) ? (x > 0 ? "+" : "") + s : s.replace("-", ""))(num(x * 100, n)) + " %";
 const pctO = (x, n = 1) => x == null ? "–" : num(x * 100, n) + " %";
-const geld = (x, w) => x == null ? "–" : num(x) + " " + (w === "EUR" ? "€" : w === "USD" ? "$" : w === "USX" ? "¢" : esc(w));
+const geld = (x, w) => x == null ? "–" : num(x, nk(x)) + " " + (w === "EUR" ? "€" : w === "USD" ? "$" : w === "USX" ? "¢" : esc(w));
 // Kleine Preise (z. B. Dogecoin) brauchen mehr Nachkommastellen
-const nk = v => v == null || Math.abs(v) >= 1 ? 2 : Math.abs(v) >= .01 ? 4 : 6;
+const nk = v => v === 0 || v == null || Math.abs(v) >= 1 ? 2 : Math.abs(v) >= .01 ? 4 : 6;
 const ri = x => x == null ? "" : x >= 0 ? "up" : "down";
 const SIG = {"Kriterien erfüllt": ["k", "✓"], "Abwarten": ["w", "!"], "Halten": ["", "="], "Meiden": ["m", "✕"], "Keine Daten": ["", "?"], "Aufwärtstrend": ["k", "↑"], "Abwärtstrend": ["m", "↓"], "Uneinheitlich": ["", "~"]};
 const sig = s => `<span class="sig ${SIG[s][0]}"><i aria-hidden="true">${SIG[s][1]}</i>${s}</span>`;
@@ -193,6 +196,32 @@ $("design").onchange = e => { const t = e.target.value; if (t === "auto") delete
 
 const WELLE = {3: "Welle 3", 4: "Welle 4", 5: "Welle 5", 6: "Fünf Wellen beendet", 9: "Korrektur beendet"};
 const welle = (n, s) => `${s > 0 ? "Aufwärts" : "Abwärts"}muster: ${WELLE[n]}`;
+
+// ---------- Währung der Aktien ----------
+// Kurse und Verlauf werden mit dem Wechselkurs des jeweiligen Tages umgerechnet, Marken und Spannen mit dem heutigen
+const WAEHRUNGEN = [["EUR", "Euro"], ["USD", "US-Dollar"], ["GBP", "Britischem Pfund"], ["CHF", "Schweizer Franken"], ["heimat", "Börsenwährung"]].filter(([w]) => w === "heimat" || D.fx[w]);
+let zielW = merke.get("waehrung", "EUR"); if (!WAEHRUNGEN.some(([w]) => w === zielW)) zielW = "EUR";
+const heimat = new Map(D.aktien.map(a => [a, {kurs: a.kurs, waehrung: a.waehrung, tag: a.tag, mom6: a.mom6, chart: a.chart, plan: a.plan, prognose: a.prognose, elliott: a.elliott}]));
+const heimatStop = new Map(D.saison.ereignisse.map(e => [e, e.stop]));
+const marktWaehrung = Object.fromEntries(D.markt.werte.map(m => [m.ticker, m.waehrung]));
+function umrechnen() {
+  const L = D.tage_lang.length, reihe = {}, jeEuro = (w, i) => D.fx_verlauf[w]?.[i] ?? D.fx[w];
+  const faktor = w => zielW === "heimat" || w === zielW || !D.fx[w] ? null : reihe[w] ??= Array.from({length: L}, (_, i) => jeEuro(zielW, i) / jeEuro(w, i));
+  for (const [a, h] of heimat) {
+    const f = faktor(h.waehrung); if (!f) { Object.assign(a, h); continue; }
+    const n = D.fx[zielW] / D.fx[h.waehrung], mal = v => v == null ? null : v * n, frueher = (x, t) => x == null ? null : (1 + x) * f[L - 1] / f[L - 1 - t] - 1, v = L - h.chart.length;
+    Object.assign(a, {waehrung: zielW, kurs: h.kurs * n, tag: frueher(h.tag, 1), mom6: frueher(h.mom6, 126), chart: h.chart.map((k, i) => k == null ? null : k * f[i + v]),
+      plan: h.plan && Object.fromEntries(Object.entries(h.plan).map(([k, x]) => [k, mal(x)])),
+      prognose: Object.fromEntries(Object.entries(h.prognose).map(([k, x]) => [k, {...x, tief: mal(x.tief), mitte: mal(x.mitte), hoch: mal(x.hoch)}])),
+      elliott: h.elliott && {...h.elliott, ziel: mal(h.elliott.ziel), grenze: mal(h.elliott.grenze), punkte: h.elliott.punkte.map(([alter, k]) => [alter, k * f[Math.max(0, L - 1 - alter)]])}});
+  }
+  const aktie = Object.fromEntries([...heimat].map(([a, h]) => [a.ticker, h.waehrung]));
+  for (const [e, stop] of heimatStop) { const w = aktie[e.ticker] ?? marktWaehrung[e.ticker], f = faktor(w); e.stop = f ? stop * D.fx[zielW] / D.fx[w] : stop; e.waehrung = f ? zielW : w; }
+}
+umrechnen();
+$("waehrung").innerHTML = WAEHRUNGEN.map(([w, n]) => `<option value="${w}">${n}</option>`).join(""); $("waehrung").value = zielW;
+$("waehrung").onchange = e => { zielW = e.target.value; merke.set("waehrung", zielW); umrechnen(); liste(); saisonListe(); depotZeigen(); uebersicht(); };
+const fremd = a => heimat.get(a) && heimat.get(a).waehrung !== a.waehrung;
 
 // ---------- Merkliste (bleibt wie das Depot nur in diesem Browser) ----------
 let merkliste = []; try { const m = JSON.parse(merke.get("merkliste", "[]")); if (Array.isArray(m)) merkliste = [...new Set(m.filter(t => typeof t === "string"))]; } catch {}
@@ -219,7 +248,7 @@ $("kopfzeile").onclick = e => { const b = e.target.closest("button"); if (!b) re
 function liste() {
   const z = zustand, q = z.suche.trim().toLowerCase();
   const r = D.aktien.filter(a => (!z.signal || (z.signal === "★" ? gemerkt(a.ticker) : a.signal === z.signal)) && (!z.region || a.region === z.region) && (!z.sektor || a.sektor === z.sektor) && (!z.welle || a.elliott && a.elliott.lage * a.elliott.impuls === +z.welle) && (!q || (a.ticker + " " + a.name).toLowerCase().includes(q)));
-  const v = a => z.spalte === "signal" ? rang.indexOf(a.signal) : a[z.spalte];
+  const v = a => z.spalte === "signal" ? rang.indexOf(a.signal) : z.spalte === "kurs" ? kursEur(a) : a[z.spalte];
   r.sort((a, b) => { const x = v(a), y = v(b);
     if (x == null || y == null) return (x == null) - (y == null);
     return (typeof x === "string" ? x.localeCompare(y) : x - y) * (z.ab ? -1 : 1) || b.score - a.score; });
@@ -346,7 +375,7 @@ function wochenPruefung() {
 }
 
 // ---------- Handelbarkeit ----------
-const mio = x => x >= 1e9 ? num(x / 1e9, 1) + " Mrd. €" : num(x / 1e6, x < 1e7 ? 1 : 0) + " Mio. €";
+const mio = x => { const w = zielW === "heimat" ? "EUR" : zielW, z = w === "EUR" ? "€" : w === "USD" ? "$" : w; x *= D.fx[w]; return x >= 1e9 ? num(x / 1e9, 1) + " Mrd. " + z : num(x / 1e6, x < 1e7 ? 1 : 0) + " Mio. " + z; };
 function handelHtml(a) {
   const v = a.volumen; if (!v) return `<h3>Handelbarkeit</h3><p class="leise">Keine verlässlichen Volumendaten.</p>`;
   return `<h3>Handelbarkeit</h3><p>An einem üblichen Tag werden Aktien für rund <b>${mio(v.umsatz)}</b> gehandelt. ${a.wenig_handel ? "Das ist wenig: Kauf und Verkauf können teurer sein, eine Limit-Order schützt vor schlechten Kursen." : "Für private Beträge ist das in der Regel genug."}${v.auffaellig ? ` Zuletzt war das Volumen <b>${num(v.faktor, 1)}-mal so hoch wie üblich</b>. Das zeigt großes Interesse, aber keine Richtung.` : ""}</p>
@@ -428,7 +457,7 @@ function detail() {
   const meter = (n, v) => `<div class="meter"><span>${n}</span><div><i style="width:${v ?? 0}%"></i></div><b>${num(v, 0)}</b></div>`;
   const kz = [["KGV (erwartet)", a.kz.kgv == null ? "Verlust / k. A." : num(a.kz.kgv, 1)], ["EV/EBITDA", num(a.kz.ev_ebitda, 1)], ["Cashflow-Rendite", pctO(a.kz.fcf_rendite)], ["Eigenkapitalrendite", pctO(a.kz.roe)], ["Gewinnmarge", pctO(a.kz.marge)], ["Schulden / Eigenkapital", a.kz.verschuldung == null ? "–" : num(a.kz.verschuldung, 0) + " %"], ["Kurzfristige Zahlungsfähigkeit", a.kz.zahlungsfaehig == null ? "–" : num(a.kz.zahlungsfaehig, 1)], ["Umsatzwachstum", pct(a.kz.umsatzwachstum)], ["Gewinnwachstum", pct(a.kz.gewinnwachstum)], ["Dividendenrendite", a.dividende == null ? "–" : num(a.dividende, 1) + " %"], ["RSI (14 Tage)", num(a.rsi, 0)], ["Schwankung pro Jahr", pctO(a.vola, 0)], ["Quartalszahlen", a.tage_bis_zahlen == null ? "–" : `in ${a.tage_bis_zahlen} Tagen`]];
   const w = a.waehrung;
-  $("detail").innerHTML = `<div class="kopf"><div><h2>${esc(a.name)}</h2><p class="leise">${esc(a.ticker)} · ${esc(a.sektor)} · ${esc(a.region)}</p></div><div><div class="kurs">${geld(a.kurs, w)}</div><div class="${ri(a.tag)}" style="text-align:right">${pct(a.tag)}</div></div></div>
+  $("detail").innerHTML = `<div class="kopf"><div><h2>${esc(a.name)}</h2><p class="leise">${esc(a.ticker)} · ${esc(a.sektor)} · ${esc(a.region)}</p></div><div><div class="kurs">${geld(a.kurs, w)}</div><div class="${ri(a.tag)}" style="text-align:right">${pct(a.tag)}</div></div></div>${fremd(a) ? `<p class="leise">An der Börse: ${geld(heimat.get(a).kurs, heimat.get(a).waehrung)} (${pct(heimat.get(a).tag)}). Kurs und Verlauf sind mit dem Wechselkurs des jeweiligen Tages umgerechnet, Einstieg, Stop und Kursspannen mit dem heutigen. Trend, Schwankung, Wellen und Saison stammen aus der Börsenwährung.</p>` : ""}
   <p class="aktion">${sig(a.signal)} ${a.signal_seit ? `<span class="leise" style="font-weight:400">${a.signal_vorher ? `seit ${a.signal_seit}, vorher ${esc(a.signal_vorher)}${a.durch_regeln ? " (nach alten Regeln)" : ""}` : `unverändert seit Beginn der Aufzeichnung (${a.signal_seit})`}</span>` : ""}</p>
   <div class="knoepfe"><button data-merk="${esc(a.ticker)}" aria-pressed="${gemerkt(a.ticker)}">${gemerkt(a.ticker) ? "★ Gemerkt" : "☆ Merken"}</button><button data-vgl="${esc(a.ticker)}">Vergleichen</button><button data-zu>Zuklappen</button></div>
   ${planHtml(a, v => geld(v, w))}
@@ -489,7 +518,7 @@ function saisonListe() {
     return `<tr class="zeile" tabindex="0" data-id="${esc(id)}" aria-expanded="${auf}"><td><b>${esc(e.ticker)}</b><span class="name">${esc(a.name)}</span></td>
     <td>${hoch ? "▲ steigend" : "▼ fallend"}</td><td>${tag(e.start)} – ${tag(e.ende)}</td><td>${e.treffer} von ${e.jahre}<span class="leise">${pctO(e.quote, 0)}</span></td>
     <td><b>${pctO(e.wahrscheinlich, 0)}</b><span class="leise">für ${hoch ? "Anstieg" : "Rückgang"}</span></td><td class="${ri_(e.mittel)}">${pct(e.mittel)}</td>
-    <td>${geld(e.stop, a.waehrung)}<span class="leise">${pctO(e.stop_abstand)} ${hoch ? "unter" : "über"} Einstieg</span></td></tr>` +
+    <td>${geld(e.stop, e.waehrung)}<span class="leise">${pctO(e.stop_abstand)} ${hoch ? "unter" : "über"} Einstieg</span></td></tr>` +
     (auf ? `<tr class="auf"><td colspan="7"><p style="margin-bottom:8px">${hoch ? `Wer dem Muster folgt, steigt um den ${tag(e.start)} ein, setzt den Stop ${pctO(e.stop_abstand)} unter den Einstiegskurs und steigt spätestens am ${tag(e.ende)} aus.` : `In diesem Zeitraum keinen Neukauf planen. Der Stop über dem Kurs gilt nur für Short-Positionen.`}</p><div class="jahre">${e.verlauf.map(([j, v]) => `<span>${j}: <span class="${ri_(v)}" style="min-width:0">${pct(v)}</span></span>`).join("")}</div></td></tr>` : ""); }).join("");
   $("sleer").hidden = r.length > 0;
 }
@@ -537,8 +566,31 @@ function marktDetail(a, ziel) {
   const text = {"Aufwärtstrend": "Kurs und 50-Tage-Linie liegen über der 200-Tage-Linie.", "Abwärtstrend": "Kurs und 50-Tage-Linie liegen unter der 200-Tage-Linie.", "Uneinheitlich": "Kurs und 50-Tage-Linie liegen auf verschiedenen Seiten der 200-Tage-Linie."}[a.signal];
   ziel.innerHTML = `${planHtml(a, v => mPreis(a, v))}<div class="bt" style="margin-top:0"><div><p>${kr ? `Schwankt stark: ${pctO(a.vola, 0)} pro Jahr. Auch ein Totalverlust ist möglich. ` : ""}${text}${basis ? ` Steigt der Kurs, wird ${basis === "Euro" ? "der Euro" : basis === "US-Dollar" ? "der US-Dollar" : "das Britische Pfund"} stärker.` : ""}${k == null ? "" : ` Der Kurs bewegt sich ${k >= .7 ? "fast gleich wie" : k >= .4 ? "teilweise ähnlich wie" : "weitgehend unabhängig von"} Bitcoin (Korrelation ${num(k)}).`}</p>${legende(reihen)}<div class="mchart"></div></div><div>
   ${prognoseHtml(a, Object.entries(M.gruppen[a.gruppe].pruefung), a.gruppe, v => mPreis(a, v))}
-  <div class="kz">${[["In Euro", e == null ? "–" : eur(e, nk(e))], ...(a.gruppe === "Edelmetalle" && e != null ? [["In Euro je Gramm", eur(e / 31.1035, 2)]] : []), ["6 Monate", pct(a.mom6)], ["12 Monate", pct(a.mom12)], ["Höchster Schlusskurs, 12 Monate", mPreis(a, a.hoch)], ["Abstand dazu", pct(a.kurs / a.hoch - 1)], ["Tiefster Schlusskurs, 12 Monate", mPreis(a, a.tief)], ["RSI (14 Tage)", num(a.rsi, 0)], ["Schwankung pro Jahr", pctO(a.vola, 0)]].map(([n, v]) => `<div><span>${n}</span>${v}</div>`).join("")}</div></div></div>`;
+  <div class="kz">${[["In Euro", e == null ? "–" : eur(e, nk(e))], ...(a.gruppe === "Edelmetalle" && e != null ? [["In Euro je Gramm", eur(e / 31.1035, 2)]] : []), ["6 Monate", pct(a.mom6)], ["12 Monate", pct(a.mom12)], ["Höchster Schlusskurs, 12 Monate", mPreis(a, a.hoch)], ["Abstand dazu", pct(a.kurs / a.hoch - 1)], ["Tiefster Schlusskurs, 12 Monate", mPreis(a, a.tief)], ["RSI (14 Tage)", num(a.rsi, 0)], ["Schwankung pro Jahr", pctO(a.vola, 0)]].map(([n, v]) => `<div><span>${n}</span>${v}</div>`).join("")}</div></div></div>${musterHtml(a)}`;
   linien(ziel.querySelector(".mchart"), M.tage, reihen, {hoehe: 230, format: v => mPreis(a, v), label: `Kursverlauf ${a.name}, 12 Monate`});
+}
+const TAGE = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag"], TEILE = ["Anfang", "Mitte", "Ende"], MONATE = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+const ABSCHNITTE = [["woche", TAGE], ["monat", TEILE], ["jahr", MONATE]];
+const auffaellig = a => ABSCHNITTE.flatMap(([k, n]) => (a.muster?.[k] ?? []).map((x, i) => ({...x, art: k, name: n[i]}))).filter(x => x.auffaellig);
+const musterText = x => x.art === "woche" ? `${x.name}: ${pctO(Math.abs(x.abstand), 2)} ${x.abstand < 0 ? "unter" : "über"} dem Wochenschnitt` : x.art === "monat" ? `Monats${x.name.toLowerCase()}: ${pctO(Math.abs(x.abstand), 2)} ${x.abstand < 0 ? "unter" : "über"} dem Monatsschnitt` : `${x.name}: ${pct(x.mittel)} im Mittel, in ${x.plus} von ${x.jahre} Jahren gestiegen`;
+function musterHtml(a) {
+  const m = a.muster; if (!m?.woche) return `<h3>Wiederkehrende Muster</h3><p class="leise">Zu kurze Kurshistorie.</p>`;
+  const auf = auffaellig(a), tab = (titel, kopf, zeilen) => `<div><h3>${titel}</h3><table><thead><tr>${kopf.map(t => `<th>${t}</th>`).join("")}</tr></thead><tbody>${zeilen.join("")}</tbody></table></div>`;
+  const tief = l => l.reduce((b, x, i) => x.tief - x.tief_zufall > l[b].tief - l[b].tief_zufall ? i : b, 0), w = tief(m.woche), mo = m.monat && tief(m.monat);
+  const lage = (l, n) => l.map((x, i) => `<tr><td>${n[i]}${x.auffaellig ? " ★" : ""}</td><td class="${ri(x.abstand)}">${pct(x.abstand, 2)}</td><td>${pctO(x.tief, 0)}</td><td>${pctO(x.tief_zufall, 0)}</td></tr>`);
+  const satz = (x, wo, zr) => `${wo} lag das Tief ${zr} in ${pctO(x.tief, 0)} der Fälle, bei reinem Zufall wären es ${pctO(x.tief_zufall, 0)}.`;
+  return `<section class="muster"><h3>Wiederkehrende Muster</h3><p><b>${auf.length ? `${auf.length === 1 ? "Ein Muster fällt" : `${auf.length} Muster fallen`} auf (★).` : "Kein Muster kehrt verlässlich wieder."}</b> ${auf.map(x => esc(musterText(x)) + (x.nutzbar ? "." : ", zu klein nach Handelskosten.")).join(" ")}</p>
+  <p class="leise breit">${satz(m.woche[w], "Am " + TAGE[w], "der Woche")}${m.monat ? " " + satz(m.monat[mo], `${mo === 1 ? "In der Monatsmitte" : "Am Monats" + TEILE[mo].toLowerCase()}`, "des Monats") : ""}</p>
+  <div class="mgitter">${tab("Im Wochenverlauf", ["Tag", "Zum Wochenschnitt", "War Tief", "Bei Zufall"], lage(m.woche, TAGE))}${m.monat ? tab("Im Monatsverlauf", ["Drittel", "Zum Monatsschnitt", "War Tief", "Bei Zufall"], lage(m.monat, TEILE)) : ""}${m.jahr ? tab("Im Jahresverlauf", ["Monat", "Im Mittel", "Gestiegen in"], m.jahr.map((x, i) => `<tr><td>${MONATE[i]}${x.auffaellig ? " ★" : ""}</td><td class="${ri(x.mittel)}">${pct(x.mittel)}</td><td>${x.plus} von ${x.jahre} Jahren</td></tr>`)) : `<div><h3>Im Jahresverlauf</h3><p class="leise">Dafür gibt es noch zu wenige Jahre.</p></div>`}</div>
+  <p class="leise breit" style="margin-top:8px">Daten von ${m.von} bis ${m.bis}, ${num(m.wochen, 0)} vollständige Wochen. Beim Abstand zum Wochen- und Monatsschnitt ist der übliche Kursanstieg herausgerechnet, bei „War Tief“ nicht: Steigt ein Wert langfristig, liegt das Tief von selbst öfter am Anfang. ★ heißt: klar über dem Zufall und in mindestens 60 % der Jahre gleich gerichtet.</p></section>`;
+}
+function musterUebersicht(n) {
+  const w = MT[n].werte.filter(a => a.muster?.woche), l = w.flatMap(a => auffaellig(a).map(x => [a, x])).sort((x, y) => y[1].nutzbar - x[1].nutzbar || Math.abs(y[1].t_wert) - Math.abs(x[1].t_wert)), zahl = w.reduce((s, a) => s + ABSCHNITTE.reduce((t, [k]) => t + (a.muster[k]?.length ?? 0), 0), 0);
+  // So oft überschreitet reiner Zufall t = 3. Bei wenigen Jahren passiert das deutlich häufiger
+  const zufall = w.reduce((s, a) => s + ABSCHNITTE.reduce((t, [k]) => t + (a.muster[k] ?? []).reduce((u, x) => u + .0027 + (k === "jahr" ? .0143 * (8 / (x.jahre - 1)) ** 1.3 : 0), 0), 0), 0);
+  $(MT[n].p + "muster").innerHTML = `<h2>Welche Schwankungen kehren wieder?</h2><p class="breit">Geprüft wurde für jeden Wert, ob er an bestimmten Wochentagen, am Anfang, in der Mitte oder am Ende des Monats oder in bestimmten Monaten regelmäßig höher oder tiefer steht. ${l.length ? `Von ${num(zahl, 0)} möglichen Mustern ${l.length === 1 ? "ist eines" : `sind ${l.length}`} auffällig.` : `Von ${num(zahl, 0)} möglichen Mustern ist keines auffällig.`} Allein durch Zufall wären etwa ${num(zufall, 0)} zu erwarten.${l.length && l.length <= 2 * zufall ? " <b>Die Treffer sind also wahrscheinlich Zufall.</b>" : ""}</p>
+  ${l.length ? `<div class="rahmen"><table style="margin-top:10px"><thead><tr>${["Wert", "Muster", "Gleiche Richtung in", "Größer als Handelskosten"].map(t => `<th style="padding:8px 12px">${t}</th>`).join("")}</tr></thead><tbody>${l.map(([a, x]) => `<tr><td>${esc(a.name)}</td><td style="white-space:normal;min-width:200px">${esc(musterText(x))}</td><td>${x.jahre_gleich} von ${x.jahre} Jahren</td><td>${x.nutzbar ? "✓ ja" : "✕ nein"}</td></tr>`).join("")}</tbody></table></div>` : ""}
+  <p class="leise breit" style="margin-top:12px">Das beschreibt die Vergangenheit. Ob ein Muster bleibt, ist nicht geprüft, und in den Handelsplan fließt es nicht ein. Als Handelskosten sind 0,4 % für Kauf und Verkauf angesetzt. Alle Einzelheiten stehen in der Analyse jedes Werts.</p>`;
 }
 function marktInfo(n) {
   const w = MT[n].werte, el = $(MT[n].p + "info"); if (!w.length) { el.innerHTML = "<p>Zurzeit liegen keine Kurse vor.</p>"; return; }
@@ -578,7 +630,7 @@ function vergleichZeigen() {
   const z = [["Signal", a => sig(a.signal)], ["Punkte", a => `<b>${num(a.score, 0)}</b>`], ...Object.keys(A[0].teil).map(g => [g, a => num(a.teil[g], 0)]), ["Kurs", a => geld(a.kurs, a.waehrung)], ["6 Monate", a => `<span class="${ri(a.mom6)}">${pct(a.mom6)}</span>`], ["Schwankung pro Jahr", a => pctO(a.vola, 0)], ["Übliche Woche", a => a.ueblich == null ? "–" : "± " + pctO(a.ueblich)],
     ...(pr ? [["Kursspanne in 3 Monaten", a => { const p = a.prognose[pr]; return p ? `${pct(p.tief / a.kurs - 1, 0)} bis ${pct(p.hoch / a.kurs - 1, 0)}` : "–"; }]] : []), ["Handelsumsatz pro Tag", a => a.volumen ? mio(a.volumen.umsatz) : "–"], ["KGV (erwartet)", a => a.kz.kgv == null ? "–" : num(a.kz.kgv, 1)], ["Eigenkapitalrendite", a => pctO(a.kz.roe)], ["Umsatzwachstum", a => pct(a.kz.umsatzwachstum)], ["Schulden / Eigenkapital", a => a.kz.verschuldung == null ? "–" : num(a.kz.verschuldung, 0) + " %"], ["Dividendenrendite", a => a.dividende == null ? "–" : num(a.dividende, 1) + " %"], ["Quartalszahlen", a => zahlenTag(a)?.toLocaleDateString("de-DE", DATUM) ?? "–"]];
   const paare = A.flatMap((x, i) => A.slice(i + 1).map(y => [x, y, korr(x.ticker, y.ticker)])).filter(p => p[2] != null).map(([x, y, k]) => `${esc(x.ticker)} und ${esc(y.ticker)} bewegen sich ${k >= .7 ? "fast gleich" : k >= .4 ? "teilweise ähnlich" : "weitgehend unabhängig"} (Korrelation ${num(k)}).`);
-  $("vinhalt").innerHTML = `${reihen.length && tage.length > 20 ? `<p class="leise">Kursverlauf ab ${tage[0]}, Start bei 100, in Landeswährung</p>${legende(reihen)}<div id="vchart"></div>` : ""}
+  $("vinhalt").innerHTML = `${reihen.length && tage.length > 20 ? `<p class="leise">Kursverlauf ab ${tage[0]}, Start bei 100, in ${zielW === "heimat" ? "der jeweiligen Börsenwährung" : WAEHRUNGEN.find(([w]) => w === zielW)[1]}</p>${legende(reihen)}<div id="vchart"></div>` : ""}
   <div class="rahmen"><table style="margin-top:12px"><thead><tr><th></th>${A.map(a => `<th><b style="color:var(--ink)">${esc(a.ticker)}</b><br>${esc(a.name)}</th>`).join("")}</tr></thead><tbody>${z.map(([n, f]) => `<tr><td>${n}</td>${A.map(a => `<td>${f(a)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>${paare.length ? `<p class="leise" style="margin-top:10px">${paare.join(" ")}</p>` : ""}`;
   if ($("vchart")) linien($("vchart"), tage, reihen, {format: v => num(v, 0), label: "Kursvergleich " + vwahl.join(", ")});
 }
@@ -746,7 +798,7 @@ $("dladen").onclick = () => $("ddatei").click();
 $("ddatei").onchange = async e => { const d = e.target.files[0]; e.target.value = ""; if (!d) return;
   try { const roh = JSON.parse(await d.text()), n = Array.isArray(roh) ? roh : roh?.depot, m = Array.isArray(roh?.merkliste) ? roh.merkliste.filter(t => typeof t === "string") : []; if (!Array.isArray(n) || !n.every(gueltig)) throw 0; if (depot.length && !confirm("Aktuelles Depot durch die Sicherung ersetzen?")) return; depot = n; depotSpeichern(); if (m.length) { merkliste = [...new Set([...merkliste, ...m])]; merkSpeichern(); } } catch { $("dfehler").textContent = "Diese Datei ist keine gültige Depot-Sicherung."; } };
 
-warnung(); liste(); wochenPruefung(); faktorPruefung(); elliottPruefung(); pruefung(); backtest(); regeln(); saisonStart(); bilanz(); depotZeigen(); for (const n in MT) { marktInfo(n); marktListe(n); marktPruefung(n); } $("merkfilter").textContent = merkText(); uebersicht();
+warnung(); liste(); wochenPruefung(); faktorPruefung(); elliottPruefung(); pruefung(); backtest(); regeln(); saisonStart(); bilanz(); depotZeigen(); for (const n in MT) { marktInfo(n); marktListe(n); musterUebersicht(n); marktPruefung(n); } $("merkfilter").textContent = merkText(); uebersicht();
 let t; let breite = innerWidth; addEventListener("resize", () => { if (innerWidth === breite) return; breite = innerWidth; clearTimeout(t); t = setTimeout(() => { for (const n in MT) if (!$("b-" + n).hidden) marktListe(n); if ($("b-aktien").hidden) return; aufklappen(); backtest(); }, 150); });
 </script>
 </body>

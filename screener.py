@@ -20,6 +20,7 @@ import maerkte as mk
 import prognose
 import regeln
 import saison
+import volumen
 import wochen
 
 INDEX_US, INDEX_DE, INDEX_EU = "^GSPC", "^GDAXI", "^STOXX50E"
@@ -97,6 +98,7 @@ def analysiere(cfg: dict, speicher) -> dict:
         raise RuntimeError("watchlist.txt enthält keine Aktien.")
     print(f"Lade Kurse für {len(ticker)} Aktien (der erste Start jeder Woche dauert einige Minuten) ...")
     alles = daten.kurse_lang(ticker + list(INDIZES) + [SP500_TR] + [x for x in mk.WERTE if x not in ticker])
+    stueck = alles.pop("Volume")
     # Getrennte Kalender: Währungen werden auch an Börsenfeiertagen gehandelt
     boerse = alles["Close"][ticker + list(INDIZES) + [SP500_TR]].dropna(how="all")
     lang_roh = {f: d.loc[boerse.index, boerse.columns] for f, d in alles.items()}
@@ -149,6 +151,8 @@ def analysiere(cfg: dict, speicher) -> dict:
             teil={g: float(fund[g][x]) for g in an.GRUPPEN},
             kz={n: float(v) for n, v in roh.loc[x].items()},
             dividende=an._zahl(info.get("dividendYield")),
+            # Bei Banken und Versicherern sagt das Verhältnis nichts aus
+            zahlungsfaehig=None if sektor[x] == "Financial Services" else an._zahl(info.get("currentRatio")),
             tag=float(k["Close"][x].dropna().pct_change().iloc[-1])  # eigene Handelstage, nicht die anderer Börsen
             , mom6=float(t["mom6"][x]),
             plan=an.plan(kurs, a["atr"], cfg) if math.isfinite(a["atr"]) else None,
@@ -188,6 +192,14 @@ def analysiere(cfg: dict, speicher) -> dict:
     fx = {w: float(fxv[w].iloc[-1]) for w in fxv}
 
     heutige = {a["ticker"]: a for a in aktien}
+    for x, a in heutige.items():
+        # London notiert in Pence, Dollar oder Euro: ohne Angabe von Yahoo wäre der Umsatz geraten
+        geraten = x.endswith(".L") and not infos[x].get("currency")
+        v = a["volumen"] = None if geraten else volumen.werte_aus(k["Close"][x], stueck[x], fx.get(a["waehrung"]))
+        a["wenig_handel"] = bool(v and v["umsatz"] < cfg["min_umsatz_mio_euro"] * 1e6)
+        if a["wenig_handel"]:
+            mio = f"{v['umsatz'] / 1e6:.1f}".replace(".", ",")
+            a["warnungen"].append(f"Geringer Handel: nur rund {mio} Mio. € pro Tag")
     in_euro = pd.DataFrame({x: close[x] / fxv[a["waehrung"]] for x, a in heutige.items() if a["waehrung"] in fx},
                            index=close.index)
     depotwerte = [m for m in markt["werte"] if m["gruppe"] in mk.DEPOT_GRUPPEN]

@@ -4,6 +4,7 @@
   "rsi_ueberhitzt": 72,
   "max_abstand_sma50_in_atr": 4.0,
   "tage_vor_quartalszahlen": 7,
+  "min_umsatz_mio_euro": 2.0,
   "stop_in_atr": 2.5,
   "ziel_chance_risiko": 2.0,
   "backtest_positionen": 10,

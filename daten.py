@@ -20,7 +20,7 @@ PRUEF_CACHE = ORDNER / "data" / "pruefung.json"
 FELDER = ["longName", "shortName", "sector", "currency", "financialCurrency", "forwardPE",
           "trailingPE", "enterpriseToEbitda", "freeCashflow", "marketCap", "returnOnEquity",
           "profitMargins", "debtToEquity", "revenueGrowth", "earningsGrowth",
-          "dividendYield", "earningsTimestampStart"]
+          "dividendYield", "earningsTimestampStart", "currentRatio"]
 
 PAKET = 100  # Aktien je Abruf
 
@@ -31,13 +31,13 @@ def watchlist() -> list[str]:
 
 
 def kurse(ticker: list[str], zeitraum: str = "10y") -> dict[str, pd.DataFrame]:
-    """Bereinigte Kurse als Tabellen Close/High/Low (Zeilen: Tage, Spalten: Kürzel)."""
+    """Bereinigte Kurse und Stückzahlen als Tabellen Close/High/Low/Volume (Zeilen: Tage, Spalten: Kürzel)."""
     def laden(namen):
         teile = []
         for i in range(0, len(namen), PAKET):
             d = yf.download(namen[i:i + PAKET], period=zeitraum, auto_adjust=True, progress=False, threads=8)
             if d is not None and not d.empty:
-                teile.append(d[["Close", "High", "Low"]].astype("float64"))
+                teile.append(d[["Close", "High", "Low", "Volume"]].astype("float64"))
             if len(namen) > PAKET:
                 print(f"  {min(i + PAKET, len(namen))} von {len(namen)}", flush=True)
         return pd.concat(teile, axis=1) if teile else None
@@ -52,7 +52,8 @@ def kurse(ticker: list[str], zeitraum: str = "10y") -> dict[str, pd.DataFrame]:
         if neu is not None and not neu.empty:
             roh = pd.concat([roh.drop(columns=leer, level=1, errors="ignore"), neu], axis=1)
     # Die Dividendenbereinigung erzeugt bei Yahoo weit zurück vereinzelt Kurse <= 0
-    return {f: roh[f].reindex(columns=ticker).sort_index().where(lambda d: d > 0) for f in ("Close", "High", "Low")}
+    k = {f: roh[f].reindex(columns=ticker).sort_index() for f in ("Close", "High", "Low", "Volume")}
+    return {f: d if f == "Volume" else d.where(d > 0) for f, d in k.items()}
 
 
 def ergaenze(alt: dict, neu: dict) -> tuple[dict, list[str]]:
@@ -73,12 +74,13 @@ def ergaenze(alt: dict, neu: dict) -> tuple[dict, list[str]]:
         elif a[x].notna().any() or n[x].notna().any():
             offen.append(x)
     f = pd.Series(faktor, dtype=float).reindex(a.columns).fillna(1.0)
-    return {k: pd.concat([alt[k][alt[k].index < n.index[0]] * f, neu[k]]) for k in alt}, offen
+    # Bei einem Split steigt die Stückzahl im selben Maß, wie der Kurs sinkt
+    return {k: pd.concat([alt[k][alt[k].index < n.index[0]] * (1 / f if k == "Volume" else f), neu[k]]) for k in alt}, offen
 
 
 def kurse_lang(ticker: list[str]) -> dict[str, pd.DataFrame]:
     """25 Jahre Historie: einmal pro Woche komplett, sonst nur der letzte Monat neu."""
-    schluessel = (time.strftime("%G-%V"), tuple(ticker))
+    schluessel = (time.strftime("%G-%V"), tuple(ticker), "mit Volumen")
     try:
         stand = pd.read_pickle(KURS_CACHE)
         if stand["schluessel"] == schluessel:
@@ -105,7 +107,8 @@ def fundamentaldaten(ticker: list[str], max_alter_h: float) -> dict[str, dict]:
     except (FileNotFoundError, json.JSONDecodeError):
         cache = {}
     jetzt = time.time()
-    offen = [t for t in ticker if jetzt - cache.get(t, {}).get("_zeit", 0) > max_alter_h * 3600]
+    offen = [t for t in ticker if jetzt - cache.get(t, {}).get("_zeit", 0) > max_alter_h * 3600
+             or not cache[t].keys() >= set(FELDER)]  # neue Felder sofort nachladen
 
     def hole(t):
         for versuch in range(2):
@@ -136,7 +139,7 @@ def fundamentaldaten(ticker: list[str], max_alter_h: float) -> dict[str, dict]:
 
 def sammle_fundamentaldaten(cache: dict, pfad: Path = FUND_VERLAUF) -> None:
     """Hängt neue Stände an, damit die Fundamental-Punktzahl später geprüft werden kann."""
-    spalten = ["datum", "ticker"] + [f for f in FELDER if f not in ("longName", "shortName")]
+    spalten = ["datum", "ticker"] + [f for f in FELDER if f not in ("longName", "shortName", "currentRatio")]
     neu = pd.DataFrame([{"datum": time.strftime("%Y-%m-%d", time.localtime(i["_zeit"])), "ticker": t}
                         | {f: i.get(f) for f in spalten[2:]} for t, i in cache.items()], columns=spalten)
     if pfad.exists():

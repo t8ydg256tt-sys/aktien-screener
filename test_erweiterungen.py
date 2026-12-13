@@ -124,3 +124,22 @@ def test_fehlende_fundamentaldaten_werden_nachgeladen(tmp_path, monkeypatch):
     monkeypatch.setattr(daten, "sammle_fundamentaldaten", lambda cache: None)
     e = daten.fundamentaldaten(["GUT", "LAHM"], 24)
     assert e["GUT"]["marketCap"] == e["LAHM"]["marketCap"] == 1 and rufe == {"GUT": 1, "LAHM": 3}
+
+
+def test_handelsumsatz_in_euro_und_auffaelliges_volumen():
+    import volumen
+    i = pd.bdate_range("2024-01-01", periods=80)
+    c, v = pd.Series(200.0, i), pd.Series(1000.0, i)
+    assert volumen.werte_aus(c, v, 100) == dict(umsatz=2000.0, faktor=1.0, auffaellig=False)
+    v.iloc[-5:] = 3000
+    e = volumen.werte_aus(c, v, 100)
+    assert e["umsatz"] == 2000 and e["faktor"] == 3 and e["auffaellig"]
+    assert volumen.werte_aus(c, v * 0, 100) is None and volumen.werte_aus(c, v, None) is None
+    assert volumen.werte_aus(c[:10], v[:10], 100) is None
+
+
+def test_split_erhoeht_die_alte_stueckzahl():
+    i = pd.bdate_range("2024-01-01", periods=3)
+    alt = {"Close": pd.DataFrame({"S": [100.0, 100]}, i[:2]), "Volume": pd.DataFrame({"S": [10.0, 10]}, i[:2])}
+    neu = {"Close": pd.DataFrame({"S": [50.0, 50]}, i[1:]), "Volume": pd.DataFrame({"S": [20.0, 20]}, i[1:])}
+    assert daten.ergaenze(alt, neu)[0]["Volume"].S.tolist() == [20, 20, 20]

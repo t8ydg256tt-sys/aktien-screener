@@ -13,6 +13,7 @@ ORDNER = Path(__file__).parent
 logging.getLogger("yfinance").setLevel(logging.CRITICAL)  # fehlende Kürzel meldet screener.py selbst
 CACHE = ORDNER / "data" / "fundamental.json"
 FUND_VERLAUF = ORDNER / "data" / "fundamental_verlauf.csv"
+NAMEN = ORDNER / "data" / "namen.json"  # Firmennamen, falls Yahoo sie einmal nicht liefert
 KURS_CACHE = ORDNER / "data" / "kurse.pkl"
 PRUEF_CACHE = ORDNER / "data" / "pruefung.json"
 
@@ -134,15 +135,48 @@ def fundamentaldaten(ticker: list[str], max_alter_h: float) -> dict[str, dict]:
     CACHE.parent.mkdir(exist_ok=True)
     CACHE.write_text(json.dumps(cache, ensure_ascii=False, indent=1), encoding="utf-8")
     sammle_fundamentaldaten(cache)
-    return {t: cache.get(t, {}) for t in ticker}
+    return ergaenze_bekanntes({t: cache.get(t, {}) for t in ticker})
+
+
+def ergaenze_bekanntes(infos: dict[str, dict], verlauf: Path | None = None, namen: Path | None = None, max_tage: int = 120) -> dict[str, dict]:
+    """Füllt Ausfälle von Yahoo mit dem letzten gesammelten Stand und vermerkt dessen Datum in '_stand'."""
+    verlauf, namen = verlauf or FUND_VERLAUF, namen or NAMEN
+    zahlen = [f for f in FELDER if f not in ("longName", "shortName", "sector", "currency", "financialCurrency", "earningsTimestampStart")]
+    alt = {}
+    if verlauf.exists():
+        v = pd.read_csv(verlauf).drop_duplicates("ticker", keep="last")
+        v = v[pd.to_datetime(v.datum) >= pd.Timestamp.now() - pd.Timedelta(days=max_tage)]
+        alt = {z.pop("ticker"): {f: w for f, w in z.items() if not pd.isna(w)} for z in v.to_dict("records")}
+    try:
+        bekannt = json.loads(namen.read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError):
+        bekannt = {}
+    out = {}
+    for t, info in infos.items():
+        da, frueher = sum(info.get(f) is not None for f in zahlen), alt.get(t, {})
+        if sum(f in frueher for f in zahlen) >= 4 and da < 0.5 * sum(f in frueher for f in zahlen):
+            datum = frueher.pop("datum")
+            info = frueher | {f: w for f, w in info.items() if w is not None} | {"_stand": datum}
+        elif info.get("_zeit", 0) and time.time() - info["_zeit"] > 3 * 86400:
+            info = info | {"_stand": time.strftime("%Y-%m-%d", time.localtime(info["_zeit"]))}
+        if name := info.get("longName") or info.get("shortName"):
+            bekannt[t] = name
+        elif t in bekannt:
+            info = info | {"longName": bekannt[t]}
+        out[t] = info
+    namen.parent.mkdir(exist_ok=True)
+    namen.write_text(json.dumps(bekannt, ensure_ascii=False, indent=0, sort_keys=True), encoding="utf-8")
+    return out
 
 
 def sammle_fundamentaldaten(cache: dict, pfad: Path = FUND_VERLAUF) -> None:
     """Hängt neue Stände an, damit die Fundamental-Punktzahl später geprüft werden kann."""
-    spalten = ["datum", "ticker"] + [f for f in FELDER if f not in ("longName", "shortName", "currentRatio")]
+    spalten = ["datum", "ticker"] + [f for f in FELDER if f not in ("longName", "shortName")]
     neu = pd.DataFrame([{"datum": time.strftime("%Y-%m-%d", time.localtime(i["_zeit"])), "ticker": t}
                         | {f: i.get(f) for f in spalten[2:]} for t, i in cache.items()], columns=spalten)
     if pfad.exists():
+        if list(pd.read_csv(pfad, nrows=0)) != spalten:  # neue Kennzahl: Spalte nachrüsten
+            pd.read_csv(pfad).reindex(columns=spalten).to_csv(pfad, index=False)
         # Höchstens ein Stand je Aktie und Woche, die Zahlen ändern sich nur quartalsweise
         letzte = pd.to_datetime(pd.read_csv(pfad, usecols=["datum", "ticker"]).groupby("ticker").datum.max())
         abstand = pd.to_datetime(neu.datum) - neu.ticker.map(letzte)

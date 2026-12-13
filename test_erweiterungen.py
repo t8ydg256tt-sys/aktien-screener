@@ -30,7 +30,7 @@ def test_umbau_nach_stop_kostet_neuen_kauf():
 
 
 def verlauf(zeilen):
-    v = pd.DataFrame(zeilen, columns=["datum", "ticker", "signal"])
+    v = pd.DataFrame(zeilen, columns=["datum", "ticker", "signal"]).assign(regeln="")
     v["tag"] = pd.to_datetime(v.datum, format="%d.%m.%Y")
     return v
 
@@ -53,7 +53,7 @@ def test_bilanz_ohne_abgelaufene_zeit():
 
 def test_signalwechsel():
     w = B.wechsel(verlauf([("01.01.2024", "X", "Halten"), ("02.01.2024", "X", "Meiden"), ("03.01.2024", "X", "Meiden"), ("03.01.2024", "Y", "Halten")]))
-    assert w == {"X": dict(seit="02.01.2024", vorher="Halten"), "Y": dict(seit="03.01.2024", vorher=None)}
+    assert w == {"X": dict(seit="02.01.2024", vorher="Halten", durch_regeln=False), "Y": dict(seit="03.01.2024", vorher=None, durch_regeln=False)}
 
 
 def test_fundamentaldaten_werden_nicht_doppelt_gesammelt(tmp_path):

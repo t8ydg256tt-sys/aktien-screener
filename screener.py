@@ -20,6 +20,7 @@ import elliott
 import faktoren
 import maerkte as mk
 import prognose
+import punktetest
 import regeln
 import saison
 import volumen
@@ -174,6 +175,7 @@ def analysiere(cfg: dict, speicher) -> dict:
             teil={g: float(fund[g][x]) for g in gruppen},
             faktoren={g: float(v) for g, v in rang.loc[x].items()}, elliott=wellen["aktien"].get(x),
             kz={n: float(v) for n, v in roh.loc[x].items()},
+            zahlen_stand=datetime.strptime(info["_stand"], "%Y-%m-%d").strftime("%d.%m.%Y") if info.get("_stand") else None,
             dividende=an._zahl(info.get("dividendYield")),
             tag=float(k["Close"][x].dropna().pct_change().iloc[-1])  # eigene Handelstage, nicht die anderer Börsen
             , mom6=float(t["mom6"][x]),
@@ -220,10 +222,10 @@ def analysiere(cfg: dict, speicher) -> dict:
     mit_markt = in_euro.assign(**{m["ticker"]: markt_roh["Close"][m["ticker"]].reindex(close.index, method="ffill") / fxv["USD"]
                                    for m in depotwerte})
     stand = close.index[-1].strftime("%d.%m.%Y")
-    verlauf = protokolliere(stand, aktien)
+    verlauf = protokolliere(stand, aktien, bilanz.regelstand(cfg))
     for x, w in bilanz.wechsel(verlauf).items():
         if x in heutige:
-            heutige[x] |= dict(signal_seit=w["seit"], signal_vorher=w["vorher"])
+            heutige[x] |= dict(signal_seit=w["seit"], signal_vorher=w["vorher"], durch_regeln=w["durch_regeln"])
 
     # Wochenrenditen, weil die Börsen nicht gleichzeitig geöffnet sind
     woche = mit_markt.iloc[-520:].resample("W").last().pct_change(fill_method=None)
@@ -236,6 +238,7 @@ def analysiere(cfg: dict, speicher) -> dict:
         tage_lang=[d.strftime("%d.%m.%Y") for d in close.index[-451:]], wellen=wellen["pruefung"],
         faktoren=speicher("faktoren", lambda: faktoren.pruefe(lang[ticker], markt_f)),
         wochen=dict(tage=woch["tage"], pruefung=woch["pruefung"]),
+        regelstand=bilanz.regelstand(cfg), punktetest=teste_punkte(in_euro, markt_f, cfg),
         geprueft=speicher.stand["datum"], bilanz=bilanz.werte_aus(verlauf, in_euro, etf),
         # untere Dreiecksmatrix in Prozent, hält die Datei klein
         korr=dict(namen=list(korr), werte=[[None if v != v else round(v * 100) for v in z[:i]]
@@ -260,11 +263,17 @@ def rechne_backtest(close: pd.DataFrame, sp: pd.Series, cfg: dict) -> dict | Non
                         for n, s in woche.items()])
 
 
-def protokolliere(stand: str, aktien: list[dict]) -> pd.DataFrame:
+def teste_punkte(kurse_eur: pd.DataFrame, markt_f: dict, cfg: dict) -> dict:
+    if not daten.FUND_VERLAUF.exists():
+        return dict(seit=None, zeitraeume={})
+    return punktetest.pruefe(pd.read_csv(daten.FUND_VERLAUF), kurse_eur, markt_f, HANDEL, cfg["gewicht_handel_risiko"])
+
+
+def protokolliere(stand: str, aktien: list[dict], regeln: str) -> pd.DataFrame:
     """Hält die Signale jedes Handelstags fest, um sie später an der Realität zu messen."""
     pfad = daten.ORDNER / "data" / "signal_verlauf.csv"
     neu = pd.DataFrame([dict(datum=stand, ticker=a["ticker"], signal=a["signal"],
-                             punkte=round(a["score"], 1), kurs=round(a["kurs"], 4)) for a in aktien])
+                             punkte=round(a["score"], 1), kurs=round(a["kurs"], 4), regeln=regeln) for a in aktien])
     if pfad.exists():
         alt = pd.read_csv(pfad, dtype={"datum": str})
         neu = pd.concat([alt[alt.datum != stand], neu])

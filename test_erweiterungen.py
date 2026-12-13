@@ -108,3 +108,19 @@ def test_kursspeicher_meldet_aktien_ohne_ueberschneidung():
     i = pd.bdate_range("2024-01-01", periods=4)
     alt, neu = pd.DataFrame({"X": [1.0, 2]}, index=i[:2]), pd.DataFrame({"X": [3.0, 4]}, index=i[2:])
     assert daten.ergaenze({"Close": alt}, {"Close": neu})[1] == ["X"]
+
+
+def test_fehlende_fundamentaldaten_werden_nachgeladen(tmp_path, monkeypatch):
+    rufe = {}
+
+    class Ticker:
+        def __init__(self, t):
+            rufe[t] = rufe.get(t, 0) + 1
+            self.info = {} if t == "LAHM" and rufe[t] <= 2 else {"marketCap": 1}
+
+    monkeypatch.setattr(daten.yf, "Ticker", Ticker)
+    monkeypatch.setattr(daten.time, "sleep", lambda s: None)
+    monkeypatch.setattr(daten, "CACHE", tmp_path / "f.json")
+    monkeypatch.setattr(daten, "sammle_fundamentaldaten", lambda cache: None)
+    e = daten.fundamentaldaten(["GUT", "LAHM"], 24)
+    assert e["GUT"]["marketCap"] == e["LAHM"]["marketCap"] == 1 and rufe == {"GUT": 1, "LAHM": 3}

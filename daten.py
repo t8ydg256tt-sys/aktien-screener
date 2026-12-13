@@ -118,10 +118,16 @@ def fundamentaldaten(ticker: list[str], max_alter_h: float) -> dict[str, dict]:
             time.sleep(1.5 * (versuch + 1))
         return t, None
 
-    with ThreadPoolExecutor(6) as pool:
-        for t, info in pool.map(hole, offen):
-            if info:
-                cache[t] = info
+    # Yahoo lässt bei vielen Abrufen einzelne Aktien aus: die fehlenden in Ruhe nachladen
+    for runde, (faeden, pause) in enumerate(((6, 0), (3, 15), (2, 30))):
+        if not offen:
+            break
+        if runde:
+            print(f"  {len(offen)} Aktien ohne Antwort, lade sie nach ...", flush=True)
+            time.sleep(pause)
+        with ThreadPoolExecutor(faeden) as pool:
+            cache |= {t: info for t, info in pool.map(hole, offen) if info}
+        offen = [t for t in offen if cache.get(t, {}).get("_zeit") != jetzt]
     CACHE.parent.mkdir(exist_ok=True)
     CACHE.write_text(json.dumps(cache, ensure_ascii=False, indent=1), encoding="utf-8")
     sammle_fundamentaldaten(cache)

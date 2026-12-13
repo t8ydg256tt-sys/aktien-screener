@@ -68,6 +68,8 @@ ul{margin:6px 0 0;padding:0;list-style:none}li{padding-left:20px;position:relati
 .ukarte .gross{font-size:20px;font-weight:600}.ukarte .leise{font-size:12px}.ukarte svg{display:block;width:100%;height:40px;margin:2px 0}.ukarte .punkte{font-size:13px;line-height:1.45}
 .chance{display:flex;gap:2px;height:8px}.chance i{display:block;border-radius:4px}.chance i:first-child{background:var(--up)}.chance i:last-child{background:var(--down)}
 .ukarte .infos{display:grid;gap:3px;font-size:13px}.ukarte .infos>span{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--grid);padding-top:3px}.ukarte .infos>span>:last-child{text-align:right}.ukarte .infos .leise{font-size:13px;flex:none}
+.hplan{border:1px solid var(--axis);border-radius:10px;padding:14px 16px;margin:14px 0}.hplan h3{margin:0 0 8px}.hplan dl{display:grid;grid-template-columns:150px minmax(0,1fr);gap:7px 14px;margin:0;font-size:14px}.hplan dt{color:var(--ink2)}.hplan dd{margin:0}.hplan .leise{margin-top:10px}
+@media(max-width:520px){.hplan dl{grid-template-columns:minmax(0,1fr);gap:0}.hplan dd{margin-bottom:8px}}
 .uliste{background:var(--surface);border:1px solid var(--border);border-radius:10px;margin:10px 0 26px;overflow:hidden}.uliste h3{margin:0;padding:12px 16px 4px;font-size:13px;color:var(--ink2)}
 .uzeile{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 16px;width:100%;text-align:left;border:0;border-radius:0;border-top:1px solid var(--grid);padding:10px 16px;background:none}.uzeile:hover{background:var(--page)}.uliste>p{padding:12px 16px}.uzeile:first-child,h3+.uzeile{border-top:0}
 .knoepfe{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
@@ -386,22 +388,55 @@ function faktorPruefung() {
   <p class="leise breit" style="margin-top:12px">Die Watchlist besteht aus heutigen Gewinnern. Viele davon waren früher klein und unruhig, deshalb schneiden ruhige und viel gehandelte Aktien hier eher zu schlecht ab.</p>`;
 }
 
+// ---------- Handelsplan nach festen Regeln ----------
+// Trend einer Gruppe gilt nur als nutzbar, wenn er klar öfter weiterging als üblich (t >= 3) und in mehr als der Hälfte der Fälle
+function trendNutzbar(g, ab) { const x = M.gruppen[g].trend, t = ab ? x.ab : x.auf, b = ab ? 1 - x.alle_steigen : x.alle_steigen; return t.weiter != null && t.weiter > .5 && (t.weiter - b) / Math.sqrt(b * (1 - b) / t.n) >= 3; }
+function urteil(a) {
+  if (!a.gruppe) return a.signal === "Kriterien erfüllt" ? "Ja" : a.signal === "Abwarten" ? "Noch warten" : "Nein";
+  return a.signal === "Aufwärtstrend" && trendNutzbar(a.gruppe, false) ? "Ja" : a.signal === "Abwärtstrend" && trendNutzbar(a.gruppe, true) ? "Short" : "Nein";
+}
+const URTEIL = {"Ja": ["k", "✓"], "Noch warten": ["w", "!"], "Nein": ["", "✕"], "Short": ["w", "▼"]};
+function planHtml(a, preis) {
+  const u = urteil(a), pl = a.plan, c = D.cfg, ja = u === "Ja", S = K.pruefung["fällt"], kurzChance = S ? Math.max(...S.stufen.map(x => x.eingetreten)) : null, z = [];
+  const abst = v => `${preis(v)} (${pct(v / a.kurs - 1)})`, ev = K.ereignisse.find(e => e.ticker === a.ticker && e.richtung === "steigt"), zt = zahlenTag(a)?.toLocaleDateString("de-DE", DATUM);
+  let grund, wann, art;
+  if (a.gruppe) {
+    const t = M.gruppen[a.gruppe].trend;
+    grund = u === "Nein" ? (a.signal === "Uneinheitlich" ? "Kein klarer Trend." : `Ein ${a.signal} ging bei ${a.gruppe === KRYPTO ? a.gruppe : `der Gruppe ${a.gruppe}`} im Test nicht verlässlich weiter (${pctO((a.signal === "Aufwärtstrend" ? t.auf : t.ab).weiter, 0)} der Fälle).`) : "Solche Trends setzten sich im Test überdurchschnittlich oft fort.";
+    wann = u === "Nein" ? `Zurzeit kein Einstieg nach Regeln. ${trendNutzbar(a.gruppe, false) ? "Bedingung: Kurs und 50-Tage-Linie liegen über der 200-Tage-Linie." : "Für diese Gruppe fand der Test keinen verlässlichen Einstiegszeitpunkt."}` : u === "Short" ? `Um den aktuellen Kurs (${preis(a.kurs)}), solange der Abwärtstrend anhält.` : `Limit-Order zwischen ${preis(pl.einstieg_von)} und ${preis(pl.einstieg_bis)}.`;
+    art = ja ? "Long: normal kaufen, ohne Hebelprodukt." : u === "Short" ? "Short wäre die Richtung. Verluste können dabei unbegrenzt sein." : `Keine Position, weder Long noch Short.`;
+  } else {
+    const keine = a.signal === "Keine Daten";
+    grund = keine ? "Zu wenige Daten für eine Bewertung." : `${num(a.score, 0)} Punkte, ${a.score >= c.schwelle_kauf ? "mindestens" : "nötig sind"} ${c.schwelle_kauf}${a.score >= c.schwelle_kauf ? " sind nötig" : ""}.`;
+    wann = (ja ? `Limit-Order zwischen ${preis(pl.einstieg_von)} und ${preis(pl.einstieg_bis)}.` : u === "Noch warten" ? (a.tage_bis_zahlen != null && a.tage_bis_zahlen <= c.tage_vor_quartalszahlen ? `Nach den Quartalszahlen${zt ? ` am ${zt}` : ""} neu prüfen.` : "Erst wenn der Gesamtmarkt wieder über seiner 200-Tage-Linie liegt.") : keine ? "Erst, wenn genug Daten vorliegen." : `Zurzeit nicht. Erst ab ${c.schwelle_kauf} Punkten neu prüfen.`)
+      + (ev && u !== "Nein" ? ` Ein steigendes Saisonmuster beginnt am ${tag(ev.start)} (geprüfte Chance ${pctO(ev.wahrscheinlich, 0)}).` : "");
+    art = `${ja ? "Long: Aktie normal kaufen." : u === "Noch warten" ? "Später Long: Aktie normal kaufen." : "Keine neue Position."} Short: nein${kurzChance != null && kurzChance <= .5 ? `, selbst fallende Muster trafen im Test höchstens in ${pctO(kurzChance, 0)} der Fälle ein` : ""}.`;
+  }
+  z.push(["Kaufen laut Regeln", `<span class="sig ${URTEIL[u][0]}"><i aria-hidden="true">${URTEIL[u][1]}</i>${u === "Short" ? "Nein, Trend fällt" : u}</span><br>${grund}`], ["Long oder Short", art]);
+  const pr = a.prognose["1 Monat"], gegen = pr && (u === "Short" ? pr.hoch / a.kurs - 1 : 1 - pr.tief / a.kurs);
+  z.push(["Hebel", `<b>Keiner.</b> Die Richtung ist nicht verlässlich genug.${gegen > 0 ? ` Zur Einordnung: Ab Hebel ${num(1 / gegen, 1)} kostet schon eine Bewegung von ${pctO(gegen, 0)} das ganze Geld, und die liegt noch in der üblichen Monatsspanne.` : ""}`], ["Einstieg", wann]);
+  if (pl) { if (u === "Short") z.push(["Stop-Loss", `${abst(2 * a.kurs - pl.stop)}, über dem Kurs`]); else z.push([ja ? "Stop-Loss" : "Stop-Loss, falls du schon investiert bist", abst(pl.stop)]);
+    if (ja || u === "Noch warten") z.push(["Gewinnmarke", abst(pl.ziel)]); }
+  if (u !== "Short") z.push(["Ausstieg", a.signal === "Abwärtstrend" ? "Am Stop. Der Trend zeigt bereits abwärts." : a.signal === "Meiden" ? "Das Signal steht schon auf „Meiden“: Wer die Aktie hält, sollte die Position jetzt überprüfen." : a.gruppe ? "Am Stop, oder wenn der Trend auf Abwärtstrend wechselt." : "Am Stop, oder wenn das Signal auf „Meiden“ wechselt."]);
+  return `<section class="hplan"><h3>Handelsplan nach festen Regeln</h3><dl>${z.map(([n, v]) => `<dt>${n}</dt><dd>${v}</dd>`).join("")}</dl><p class="leise">${a.gruppe ? "" : "Ein „Ja“ heißt: Die Punktzahl ist hoch genug. Dass solche Aktien besser laufen, ist noch nicht belegt. "}Der Plan gilt für alle gleich und kennt deine finanzielle Lage nicht. Er ist keine persönliche Anlageberatung.${ja && !a.gruppe ? " Im Test senkten Stops den Ertrag, sie begrenzen vor allem den einzelnen Verlust." : ""}</p></section>`;
+}
+
 // ---------- Detailansicht ----------
 function detail() {
   const a = D.aktien.find(x => x.ticker === zustand.wahl); if (!a || !$("detail")) return;
   const reihen = ["Kurs", "50-Tage-Linie", "200-Tage-Linie"].map((name, i) => ({name, farbe: FARBEN[i], werte: schnitt(a.chart, [1, 50, 200][i])}));
   const meter = (n, v) => `<div class="meter"><span>${n}</span><div><i style="width:${v ?? 0}%"></i></div><b>${num(v, 0)}</b></div>`;
   const kz = [["KGV (erwartet)", a.kz.kgv == null ? "Verlust / k. A." : num(a.kz.kgv, 1)], ["EV/EBITDA", num(a.kz.ev_ebitda, 1)], ["Cashflow-Rendite", pctO(a.kz.fcf_rendite)], ["Eigenkapitalrendite", pctO(a.kz.roe)], ["Gewinnmarge", pctO(a.kz.marge)], ["Schulden / Eigenkapital", a.kz.verschuldung == null ? "–" : num(a.kz.verschuldung, 0) + " %"], ["Kurzfristige Zahlungsfähigkeit", a.kz.zahlungsfaehig == null ? "–" : num(a.kz.zahlungsfaehig, 1)], ["Umsatzwachstum", pct(a.kz.umsatzwachstum)], ["Gewinnwachstum", pct(a.kz.gewinnwachstum)], ["Dividendenrendite", a.dividende == null ? "–" : num(a.dividende, 1) + " %"], ["RSI (14 Tage)", num(a.rsi, 0)], ["Schwankung pro Jahr", pctO(a.vola, 0)], ["Quartalszahlen", a.tage_bis_zahlen == null ? "–" : `in ${a.tage_bis_zahlen} Tagen`]];
-  const mitPlan = a.plan && a.signal !== "Meiden", w = a.waehrung;
+  const w = a.waehrung;
   $("detail").innerHTML = `<div class="kopf"><div><h2>${esc(a.name)}</h2><p class="leise">${esc(a.ticker)} · ${esc(a.sektor)} · ${esc(a.region)}</p></div><div><div class="kurs">${geld(a.kurs, w)}</div><div class="${ri(a.tag)}" style="text-align:right">${pct(a.tag)}</div></div></div>
-  <p class="aktion">${sig(a.signal)} ${a.signal_seit ? `<span class="leise" style="font-weight:400">${a.signal_vorher ? `seit ${a.signal_seit}, vorher ${esc(a.signal_vorher)}${a.durch_regeln ? " (nach alten Regeln)" : ""}` : `unverändert seit Beginn der Aufzeichnung (${a.signal_seit})`}</span>` : ""}</p><p>${esc(a.aktion)}</p>
+  <p class="aktion">${sig(a.signal)} ${a.signal_seit ? `<span class="leise" style="font-weight:400">${a.signal_vorher ? `seit ${a.signal_seit}, vorher ${esc(a.signal_vorher)}${a.durch_regeln ? " (nach alten Regeln)" : ""}` : `unverändert seit Beginn der Aufzeichnung (${a.signal_seit})`}</span>` : ""}</p>
   <div class="knoepfe"><button data-merk="${esc(a.ticker)}" aria-pressed="${gemerkt(a.ticker)}">${gemerkt(a.ticker) ? "★ Gemerkt" : "☆ Merken"}</button><button data-vgl="${esc(a.ticker)}">Vergleichen</button><button data-zu>Zuklappen</button></div>
+  ${planHtml(a, v => geld(v, w))}
   ${a.zahlen_stand ? `<p class="leise" style="margin-top:8px">Yahoo lieferte zuletzt keine Firmenzahlen. Verwendet wird der Stand vom ${a.zahlen_stand}.</p>` : ""}
   <ul>${a.warnungen.map(t => `<li data-z="!">${esc(t)}</li>`).join("")}${a.gruende.map(t => `<li data-z="${t[0] === "+" ? "+" : "–"}">${esc(t.slice(1))}</li>`).join("")}</ul>
   <div class="bt"><div>${prognoseHtml(a)}
   ${legende(reihen)}<div id="kurschart"></div>
   ${wocheHtml(a)}</div><div>
-  ${mitPlan ? `<h3>${a.signal === "Kriterien erfüllt" ? "Handelsplan" : "Marken auf Basis des aktuellen Kurses"}</h3><div class="plan"><div><span>Einstiegszone</span><b>${num(a.plan.einstieg_von)}–${geld(a.plan.einstieg_bis, w)}</b></div><div><span>${D.cfg.stop_empfehlen ? "Stop-Loss" : "Risikomarke (Stop)"}</span><b>${geld(a.plan.stop, w)}</b> ${pct(a.plan.stop / a.kurs - 1)}</div><div><span>Gewinnmarke</span><b>${geld(a.plan.ziel, w)}</b> ${pct(a.plan.ziel / a.kurs - 1)}</div></div>` : ""}
   ${a.signal === "Kriterien erfüllt" ? `<h3>Positionsgröße</h3><div class="rechner"><label>Depotwert in €<input id="depot" type="number" min="0" step="500"></label><label>Risiko je Trade in %<input id="risiko" type="number" min="0.1" max="10" step="0.1"></label><label>Max. Anteil in %<input id="anteil" type="number" min="1" max="100"></label></div><p id="groesse" style="margin-top:8px"></p>` : ""}
   <h3>Punkte im Vergleich zur Watchlist (0–100)</h3>${meter("Gesamt", a.score)}${Object.entries(a.teil).map(([n, v]) => meter(n, v)).join("")}
   ${elliottHtml(a)}
@@ -423,7 +458,7 @@ function detail() {
 }
 
 // ---------- Backtest ----------
-function warnung() { $("warnung").innerHTML = `<b>Vorsicht:</b> Die Punktzahl vergleicht Bewertung, Qualität und Wachstum der Unternehmen sowie Handel und Risiko der Aktie. Ob Aktien mit hoher Punktzahl besser laufen, ist nicht belegt. „Kriterien erfüllt“ ist deshalb kein Kaufsignal.`; $("warnung").hidden = false; }
+function warnung() { $("warnung").innerHTML = `<b>Vorsicht:</b> Die Punktzahl vergleicht Bewertung, Qualität und Wachstum der Unternehmen sowie Handel und Risiko der Aktie. Ob Aktien mit hoher Punktzahl besser laufen, ist nicht belegt. „Kaufen laut Regeln: Ja“ heißt deshalb nur, dass die Punktzahl hoch genug ist.`; $("warnung").hidden = false; }
 function backtest() {
   const b = D.backtest; if (!b) { $("backtest").innerHTML = "<h2>Backtest</h2><p>Zu wenig Historie für einen Backtest.</p>"; return; }
   const r = b.reihen.map((x, i) => ({...x, farbe: FARBEN[i]})), [s, w] = r, besser = s.rendite > w.rendite && s.sharpe > w.sharpe;
@@ -500,7 +535,7 @@ function marktDetail(a, ziel) {
   const e = inEuro(a), reihen = ["Kurs", "50-Tage-Linie", "200-Tage-Linie"].map((name, i) => ({name, farbe: FARBEN[i], werte: schnitt(a.chart, [1, 50, 200][i])}));
   const basis = a.gruppe === "Währungen" ? a.name.split(" / ")[0] : null, kr = a.gruppe === KRYPTO, k = kr && a.ticker !== "BTC-USD" ? korr(a.ticker, "BTC-USD") : null;
   const text = {"Aufwärtstrend": "Kurs und 50-Tage-Linie liegen über der 200-Tage-Linie.", "Abwärtstrend": "Kurs und 50-Tage-Linie liegen unter der 200-Tage-Linie.", "Uneinheitlich": "Kurs und 50-Tage-Linie liegen auf verschiedenen Seiten der 200-Tage-Linie."}[a.signal];
-  ziel.innerHTML = `<div class="bt" style="margin-top:0"><div><p>${kr ? `Schwankt stark: ${pctO(a.vola, 0)} pro Jahr. Auch ein Totalverlust ist möglich. ` : ""}${text}${basis ? ` Steigt der Kurs, wird ${basis === "Euro" ? "der Euro" : basis === "US-Dollar" ? "der US-Dollar" : "das Britische Pfund"} stärker.` : ""}${k == null ? "" : ` Der Kurs bewegt sich ${k >= .7 ? "fast gleich wie" : k >= .4 ? "teilweise ähnlich wie" : "weitgehend unabhängig von"} Bitcoin (Korrelation ${num(k)}).`}</p>${legende(reihen)}<div class="mchart"></div></div><div>
+  ziel.innerHTML = `${planHtml(a, v => mPreis(a, v))}<div class="bt" style="margin-top:0"><div><p>${kr ? `Schwankt stark: ${pctO(a.vola, 0)} pro Jahr. Auch ein Totalverlust ist möglich. ` : ""}${text}${basis ? ` Steigt der Kurs, wird ${basis === "Euro" ? "der Euro" : basis === "US-Dollar" ? "der US-Dollar" : "das Britische Pfund"} stärker.` : ""}${k == null ? "" : ` Der Kurs bewegt sich ${k >= .7 ? "fast gleich wie" : k >= .4 ? "teilweise ähnlich wie" : "weitgehend unabhängig von"} Bitcoin (Korrelation ${num(k)}).`}</p>${legende(reihen)}<div class="mchart"></div></div><div>
   ${prognoseHtml(a, Object.entries(M.gruppen[a.gruppe].pruefung), a.gruppe, v => mPreis(a, v))}
   <div class="kz">${[["In Euro", e == null ? "–" : eur(e, nk(e))], ...(a.gruppe === "Edelmetalle" && e != null ? [["In Euro je Gramm", eur(e / 31.1035, 2)]] : []), ["6 Monate", pct(a.mom6)], ["12 Monate", pct(a.mom12)], ["Höchster Schlusskurs, 12 Monate", mPreis(a, a.hoch)], ["Abstand dazu", pct(a.kurs / a.hoch - 1)], ["Tiefster Schlusskurs, 12 Monate", mPreis(a, a.tief)], ["RSI (14 Tage)", num(a.rsi, 0)], ["Schwankung pro Jahr", pctO(a.vola, 0)]].map(([n, v]) => `<div><span>${n}</span>${v}</div>`).join("")}</div></div></div>`;
   linien(ziel.querySelector(".mchart"), M.tage, reihen, {hoehe: 230, format: v => mPreis(a, v), label: `Kursverlauf ${a.name}, 12 Monate`});
@@ -587,7 +622,7 @@ function uebersicht() {
     return `<svg viewBox="0 0 200 40" preserveAspectRatio="none" aria-hidden="true"><path d="${w.map((v, i) => `${i ? "L" : "M"}${(i / (w.length - 1) * 200).toFixed(1)} ${(37 - (v - lo) / (hi - lo) * 34).toFixed(1)}`).join("")}" fill="none" stroke="var(--s1)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`; };
   const kopf = (a, rechts) => `<span class="zeile"><span class="titel">${esc(a.name)}</span><span>${rechts}</span></span>`;
   const aktie = a => { const ev = saison.find(e => e.ticker === a.ticker), warn = a.warnungen.filter(w => !w.startsWith("Gesamtmarkt"));
-    return `<button class="ukarte" data-aktie="${esc(a.ticker)}">${kopf(a, `<b>${num(a.score, 0)}</b> Punkte`)}<span class="leise">${esc(a.ticker)} · ${esc(a.sektor)}</span>
+    return `<button class="ukarte" data-aktie="${esc(a.ticker)}">${kopf(a, `<b>${num(a.score, 0)}</b> Punkte`)}<span class="leise">${esc(a.ticker)} · ${esc(a.sektor)} · Kaufen laut Regeln: ${urteil(a)}</span>
     <span class="zeile"><span class="gross">${geld(a.kurs, a.waehrung)}</span><span class="${ri(a.mom6)}">${pct(a.mom6)} <span class="leise">6 Monate</span></span></span>${funke(a)}
     <span class="punkte">${a.gruende.filter(g => g[0] === "+").slice(0, 2).map(g => "+ " + esc(g.slice(1))).join("<br>")}<br>${ev ? `▲ Steigchance ${pctO(ev.wahrscheinlich, 0)} (Saisonmuster ab ${tag(ev.start)})` : a.prognose["1 Monat"] ? `Steigchance in 1 Monat ${pctO(a.prognose["1 Monat"].p, 0)}${D.pruefung["1 Monat"].nutzbar ? "" : ", wie bei allen Aktien"}` : ""}${a.elliott ? `<br>${a.elliott.richtung > 0 ? "▲ Elliott-Theorie: eher Anstieg" : "▼ Elliott-Theorie: eher Rückgang"} (${WELLE[a.elliott.lage]})` : ""}${warn.length ? "<br>" + warn.slice(0, 2).map(w => "<b>!</b> " + esc(w)).join("<br>") : ""}</span></button>`; };
   const chance = e => { const a = nach[e.ticker], t = inTagen(e.start), hoch = e.richtung === "steigt", auf = hoch ? e.wahrscheinlich : 1 - e.wahrscheinlich;
@@ -595,7 +630,7 @@ function uebersicht() {
     const z = (n, v) => `<span><span class="leise">${n}</span><span>${v}</span></span>`, warn = a.warnungen.filter(w => !w.startsWith("Gesamtmarkt"));
     return `<button class="ukarte" data-aktie="${esc(a.ticker)}">${kopf(a, geld(a.kurs, a.waehrung))}<span class="leise">${esc(a.ticker)} · ${esc(a.sektor)}</span>
     <span class="zeile"><span class="up"><b>▲ ${pctO(auf, 0)}</b> steigt</span><span class="down">fällt <b>${pctO(1 - auf, 0)} ▼</b></span></span><span class="chance" aria-hidden="true"><i style="width:${auf * 100}%"></i><i style="width:${100 - auf * 100}%"></i></span>
-    <span class="infos">${z("Attraktivität", `<b>${num(a.score, 0)}</b> Punkte, ${esc(a.signal)}`)}${z("Zeitraum", `${tag(e.start).slice(0, 6)} – ${tag(e.ende)}${t <= 0 ? ", läuft" : ""}`)}${z("Vorjahre", `${e.treffer} von ${e.jahre} ${hoch ? "gestiegen" : "gefallen"}, ${pct(e.mittel)}`)}${pr ? z(`Spanne ${h}`, `${pct(tief, 0)} bis ${pct(hoechst, 0)}`) : ""}${z("Stop-Abstand", pctO(e.stop_abstand))}${gegen > 0 ? z("Einsatz weg ab Hebel", `etwa ${num(1 / gegen, 1)}`) : ""}</span>
+    <span class="infos">${z("Kaufen laut Regeln", `<b>${urteil(a)}</b>`)}${z("Attraktivität", `<b>${num(a.score, 0)}</b> Punkte, ${esc(a.signal)}`)}${z("Zeitraum", `${tag(e.start).slice(0, 6)} – ${tag(e.ende)}${t <= 0 ? ", läuft" : ""}`)}${z("Vorjahre", `${e.treffer} von ${e.jahre} ${hoch ? "gestiegen" : "gefallen"}, ${pct(e.mittel)}`)}${pr ? z(`Spanne ${h}`, `${pct(tief, 0)} bis ${pct(hoechst, 0)}`) : ""}${z("Stop-Abstand", pctO(e.stop_abstand))}${gegen > 0 ? z("Einsatz weg ab Hebel", `etwa ${num(1 / gegen, 1)}`) : ""}</span>
     ${warn.length ? `<span class="punkte">${warn.slice(0, 2).map(w => "<b>!</b> " + esc(w)).join("<br>")}</span>` : ""}</button>`; };
   const woche = a => `<button class="ukarte" data-aktie="${esc(a.ticker)}">${kopf(a, `<b class="${ri(a.woche.letzte)}">${pct(a.woche.letzte)}</b>`)}<span class="leise">${esc(a.ticker)} · ${esc(a.sektor)}</span><span class="punkte">Üblich sind ± ${pctO(a.woche.ueblich)} pro Woche.${a.volumen?.auffaellig ? `<br>Handelsvolumen: ${num(a.volumen.faktor, 1)}-mal so hoch wie üblich` : ""}</span></button>`;
   const teil = (titel, text, karten, leer) => `<h2>${titel}</h2><p class="leise breit">${text}</p>${karten.length ? `<div class="ugitter">${karten.join("")}</div>` : `<p style="margin:10px 0 26px">${leer}</p>`}`;

@@ -62,6 +62,10 @@ ul{margin:6px 0 0;padding:0;list-style:none}li{padding-left:20px;position:relati
 .prog .band{position:relative;height:8px;border-radius:4px;background:var(--track);margin:8px 0 4px}
 .prog .band i{position:absolute;top:-4px;width:2px;height:16px;background:var(--ink)}
 .prog .band b{position:absolute;top:-2px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--s1);border:2px solid var(--surface)}
+.ugitter{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:12px;margin:10px 0 26px}
+.ukarte{display:flex;flex-direction:column;gap:6px;text-align:left;padding:14px 16px;border-radius:10px;border-color:var(--grid);min-width:0}.ukarte:hover{border-color:var(--s1)}
+.ukarte .zeile{display:flex;justify-content:space-between;gap:12px;align-items:baseline}.ukarte .zeile>:last-child{white-space:nowrap}.ukarte .titel{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.ukarte .gross{font-size:20px;font-weight:600}.ukarte .leise{font-size:12px}.ukarte svg{display:block;width:100%;height:40px;margin:2px 0}.ukarte .punkte{font-size:13px;line-height:1.45}
 .reiter{display:flex;gap:4px;border-bottom:1px solid var(--axis);margin-bottom:16px}
 .reiter button{border:0;border-radius:0;background:none;padding:9px 14px;color:var(--ink2);margin-bottom:-1px;border-bottom:2px solid transparent}
 .reiter button[aria-selected=true]{color:var(--ink);font-weight:600;border-color:var(--s1)}
@@ -82,7 +86,7 @@ button.haupt{background:var(--s1);border-color:var(--s1);color:#fff}
 @media(max-width:700px){
 main{padding:calc(14px + env(safe-area-inset-top)) 12px calc(80px + env(safe-area-inset-bottom))}
 header{gap:10px}.maerkte{gap:16px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;width:100%;font-size:13px}.maerkte div{flex:none}
-.reiter{position:fixed;left:0;right:0;bottom:0;z-index:5;margin:0;background:var(--surface);border:0;border-top:1px solid var(--axis);padding-bottom:env(safe-area-inset-bottom);display:grid;grid-template-columns:repeat(5,1fr);gap:0}
+.reiter{position:fixed;left:0;right:0;bottom:0;z-index:5;margin:0;background:var(--surface);border:0;border-top:1px solid var(--axis);padding-bottom:env(safe-area-inset-bottom);display:grid;grid-template-columns:repeat(6,1fr);gap:0}
 #mtab th:nth-child(4),#mtab td:nth-child(4):not([colspan]),#mtab th:nth-child(6),#mtab td:nth-child(6),#mtab th:nth-child(7),#mtab td:nth-child(7){display:none}#mtab{table-layout:fixed;width:100%}#mtab th:nth-child(1){width:26%}#mtab th:nth-child(2){width:33%}#mtab th:nth-child(3){width:23%}#mtab .sig{font-size:12px}#mtab td,#mtab th button{padding-left:7px;padding-right:7px}#mtab td{white-space:normal}#mtab td:nth-child(3),#mtab td:nth-child(5){white-space:nowrap}
 .reiter button{padding:9px 2px;font-size:11px;line-height:1.25;white-space:normal;hyphens:manual;margin:0;border-bottom:0;border-top:2px solid transparent}.reiter button[aria-selected=true]{border-color:var(--s1)}
 .filter{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:3px}.filter>*{flex:none}
@@ -111,7 +115,8 @@ body.offen #zurueck{display:block;position:fixed;z-index:11;left:0;right:0;top:0
 <body>
 <main>
 <header><div><h1>Aktien-Screener</h1><p class="leise" id="stand"></p></div><div class="maerkte" id="maerkte"></div><label class="leise">Design <select id="design"><option value="auto">Automatisch</option><option value="light">Hell</option><option value="dark">Dunkel</option></select></label><button id="neuladen">Aktualisieren</button></header>
-<div class="reiter" role="tablist"><button role="tab" id="t-aktien" aria-controls="b-aktien" aria-selected="true">Aktien</button><button role="tab" id="t-depot" aria-controls="b-depot" aria-selected="false">Mein Depot</button><button role="tab" id="t-saison" aria-controls="b-saison" aria-selected="false">Saison&shy;kalender</button><button role="tab" id="t-markt" aria-controls="b-markt" aria-selected="false">Weitere Märkte</button><button role="tab" id="t-bilanz" aria-controls="b-bilanz" aria-selected="false">Trefferbilanz</button></div>
+<div class="reiter" role="tablist"><button role="tab" id="t-start" aria-controls="b-start" aria-selected="true">Übersicht</button><button role="tab" id="t-aktien" aria-controls="b-aktien" aria-selected="false">Aktien</button><button role="tab" id="t-depot" aria-controls="b-depot" aria-selected="false">Mein Depot</button><button role="tab" id="t-saison" aria-controls="b-saison" aria-selected="false">Saison&shy;kalender</button><button role="tab" id="t-markt" aria-controls="b-markt" aria-selected="false">Weitere Märkte</button><button role="tab" id="t-bilanz" aria-controls="b-bilanz" aria-selected="false">Treffer&shy;bilanz</button></div>
+<div id="b-start" role="tabpanel" aria-labelledby="t-start"></div>
 <div id="b-depot" role="tabpanel" aria-labelledby="t-depot" hidden>
 <section class="karte" id="duebersicht"></section>
 <section class="karte abschnitt"><h2>Positionen</h2><div class="rahmen" id="dpositionen"></div>
@@ -133,12 +138,12 @@ body.offen #zurueck{display:block;position:fixed;z-index:11;left:0;right:0;top:0
 <div class="karte rahmen" style="padding:0"><table><thead><tr id="skopf"></tr></thead><tbody id="szeilen"></tbody></table><p id="sleer" class="leise" style="padding:18px" hidden>Kein Saisonmuster passt zu diesen Filtern.</p></div>
 <p class="leise breit" style="margin-top:12px" id="sfuss"></p>
 </div>
-<div id="b-aktien" role="tabpanel" aria-labelledby="t-aktien">
+<div id="b-aktien" role="tabpanel" aria-labelledby="t-aktien" hidden>
 <p class="karte" id="warnung" style="padding:12px 16px;margin-bottom:12px" hidden></p>
 <div class="filter" id="filter"></div>
 <div class="raster">
   <div class="karte liste"><table><thead><tr id="kopfzeile"></tr></thead><tbody id="zeilen"></tbody></table><p id="leer" class="leise" style="padding:18px" hidden>Keine Aktie passt zu diesen Filtern.</p></div>
-  <button id="zurueck">‹ Zurück zur Liste</button>
+  <button id="zurueck">‹ Zurück</button>
   <aside class="karte" id="detail" aria-live="polite"></aside>
 </div>
 <section class="karte abschnitt" id="wpruefung"></section>
@@ -205,7 +210,7 @@ $("zeilen").onclick = e => { const tr = e.target.closest("tr"); if (tr) waehle(t
 $("zeilen").onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); waehle(e.target.closest("tr")); } };
 
 $("zurueck").onclick = () => history.back();
-addEventListener("popstate", () => { document.body.classList.remove("offen"); $("zeilen").querySelector("[aria-selected=true]")?.focus({preventScroll: true}); });
+addEventListener("popstate", () => { document.body.classList.remove("offen"); if (vonStart) { vonStart = false; $("t-start").click(); return; } $("zeilen").querySelector("[aria-selected=true]")?.focus({preventScroll: true}); });
 if (history.state?.detail) history.replaceState(null, "");
 
 // ---------- App ----------
@@ -414,7 +419,43 @@ const mUm = tr => { if (!tr) return; const t = tr.dataset.t; mz.offen = mz.offen
 $("mzeilen").onclick = e => mUm(e.target.closest("tr.zeile"));
 $("mzeilen").onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); mUm(e.target.closest("tr.zeile")); } };
 
-const REITER = ["aktien", "depot", "saison", "markt", "bilanz"];
+// ---------- Übersicht: nur das Interessanteste ----------
+function uebersicht() {
+  const tagMs = 864e5, heute = new Date(); heute.setHours(0, 0, 0, 0);
+  const inTagen = iso => Math.round((new Date(iso + "T00:00") - heute) / tagMs);
+  const jeBranche = (liste, max, n) => { const z = {}, aus = []; for (const x of liste) { const b = (nach[x.ticker] ?? x).sektor; if ((z[b] = (z[b] ?? 0) + 1) <= max) aus.push(x); if (aus.length === n) break; } return aus; };
+  const saison = K.ereignisse.filter(e => e.wahrscheinlich > .5 && e.jahre >= 15 && inTagen(e.start) >= -4 && inTagen(e.start) <= 14).sort((a, b) => b.quote - a.quote || b.jahre - a.jahre || b.mittel - a.mittel);
+  const top = jeBranche(D.aktien.filter(a => a.signal === "Kriterien erfüllt").sort((a, b) => b.score - a.score), 1, 6), events = jeBranche(saison, 2, 6);
+  const wochen = D.aktien.filter(a => a.woche?.auffaellig).sort((a, b) => Math.abs(b.woche.letzte) / b.woche.stark - Math.abs(a.woche.letzte) / a.woche.stark).slice(0, 4);
+  const funke = a => { const w = a.chart.slice(-126).filter(v => v != null), lo = Math.min(...w), hi = Math.max(...w); if (w.length < 2 || hi === lo) return "";
+    return `<svg viewBox="0 0 200 40" preserveAspectRatio="none" aria-hidden="true"><path d="${w.map((v, i) => `${i ? "L" : "M"}${(i / (w.length - 1) * 200).toFixed(1)} ${(37 - (v - lo) / (hi - lo) * 34).toFixed(1)}`).join("")}" fill="none" stroke="var(--s1)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`; };
+  const kopf = (a, rechts) => `<span class="zeile"><span class="titel">${esc(a.name)}</span><span>${rechts}</span></span>`;
+  const aktie = a => { const ev = saison.find(e => e.ticker === a.ticker), warn = a.warnungen.filter(w => !w.startsWith("Gesamtmarkt"));
+    return `<button class="ukarte" data-aktie="${esc(a.ticker)}">${kopf(a, `<b>${num(a.score, 0)}</b> Punkte`)}<span class="leise">${esc(a.ticker)} · ${esc(a.sektor)}</span>
+    <span class="zeile"><span class="gross">${geld(a.kurs, a.waehrung)}</span><span class="${ri(a.mom6)}">${pct(a.mom6)} <span class="leise">6 Monate</span></span></span>${funke(a)}
+    <span class="punkte">${a.gruende.filter(g => g[0] === "+").slice(0, 2).map(g => "+ " + esc(g.slice(1))).join("<br>")}${ev ? `<br>+ Saisonmuster ab ${tag(ev.start)}` : ""}${warn.length ? "<br>" + warn.slice(0, 2).map(w => "<b>!</b> " + esc(w)).join("<br>") : ""}</span></button>`; };
+  const ereignis = e => { const a = nach[e.ticker], t = inTagen(e.start);
+    return `<button class="ukarte" data-saison="${esc(e.ticker + e.richtung)}">${kopf(a, "▲ steigend")}<span class="leise">${esc(e.ticker)} · ${esc(a.sektor)}</span>
+    <span class="zeile"><span class="gross">${tag(e.start).slice(0, 6)} – ${tag(e.ende)}</span><span class="leise">${t <= 0 ? "läuft" : t === 1 ? "ab morgen" : `in ${t} Tagen`}</span></span>
+    <span class="punkte">In ${e.treffer} von ${e.jahre} Vorjahren gestiegen, im Mittel ${pct(e.mittel)}<br><b>Geprüfte Chance: ${pctO(e.wahrscheinlich, 0)}</b><br>Stop-Loss ${pctO(e.stop_abstand)} unter dem Einstieg</span></button>`; };
+  const woche = a => `<button class="ukarte" data-aktie="${esc(a.ticker)}">${kopf(a, `<b class="${ri(a.woche.letzte)}">${pct(a.woche.letzte)}</b>`)}<span class="leise">${esc(a.ticker)} · ${esc(a.sektor)}</span><span class="punkte">Üblich sind ± ${pctO(a.woche.ueblich)} pro Woche.</span></button>`;
+  const teil = (titel, text, karten, leer) => `<h2>${titel}</h2><p class="leise breit">${text}</p>${karten.length ? `<div class="ugitter">${karten.join("")}</div>` : `<p style="margin:10px 0 26px">${leer}</p>`}`;
+  const basis = K.pruefung.steigt?.alle;
+  $("b-start").innerHTML = teil("Interessanteste Aktien", "Höchste Punktzahl bei Bewertung, Qualität und Wachstum, aus jeder Branche höchstens eine. Antippen zeigt alle Details.", top.map(aktie), "Zurzeit erfüllt keine Aktie die Kriterien.")
+    + teil("Saisonale Ereignisse", `Beginn in den nächsten zwei Wochen, mindestens 15 Vorjahre. Die geprüfte Chance zeigt, wie oft so starke Muster im Folgejahr wirklich eintraten${basis ? `. Zum Vergleich: Alle Aktien stiegen in ${pctO(basis, 0)} der Fälle` : ""}.`, events.map(ereignis), "In den nächsten zwei Wochen beginnt kein starkes Saisonmuster.")
+    + teil("Ungewöhnliche Bewegung letzte Woche", "Diese Aktien bewegten sich viel stärker, als es für sie üblich ist. Oft stecken Nachrichten oder Quartalszahlen dahinter.", wochen.map(woche), "Keine Aktie bewegte sich ungewöhnlich stark.")
+    + `<p class="leise breit">Die Übersicht ist eine Vorauswahl zum Weiterlesen und keine Kaufempfehlung. Dass Aktien mit hoher Punktzahl besser laufen, ist nicht belegt, und der Vorteil der Saisonmuster war im Test klein.</p>`;
+}
+let vonStart = false;
+$("b-start").onclick = e => { const k = e.target.closest(".ukarte"); if (!k) return;
+  if (k.dataset.saison) { Object.assign(sz, {offen: k.dataset.saison, richtung: "", suche: ""}); $("ssuche").value = ""; for (const x of $("sfilter").querySelectorAll("button")) x.setAttribute("aria-pressed", x.dataset.r === ""); $("t-saison").click(); saisonListe();
+    const z = [...$("szeilen").querySelectorAll("tr.zeile")].find(x => x.dataset.id === sz.offen); z?.scrollIntoView({block: "center"}); z?.focus({preventScroll: true}); return; }
+  Object.assign(zustand, {wahl: k.dataset.aktie, signal: "", region: "", sektor: "", suche: ""}); for (const id of ["region", "sektor", "suche"]) $(id).value = "";
+  for (const x of $("filter").querySelectorAll("button")) x.setAttribute("aria-pressed", x.dataset.s === "");
+  $("t-aktien").click(); liste(); const tr = [...$("zeilen").children].find(x => x.dataset.t === zustand.wahl); if (!tr) return;
+  vonStart = innerWidth <= 700; if (innerWidth > 1100) tr.scrollIntoView({block: "center"}); waehle(tr); };
+
+const REITER = ["start", "aktien", "depot", "saison", "markt", "bilanz"];
 for (const n of REITER) $("t-" + n).onclick = () => { for (const m of REITER) { $("b-" + m).hidden = m !== n; $("t-" + m).setAttribute("aria-selected", m === n); } if (n === "aktien") { detail(); backtest(); } if (n === "markt") marktListe(); };
 
 // ---------- Regeltest ----------
@@ -499,7 +540,7 @@ $("dladen").onclick = () => $("ddatei").click();
 $("ddatei").onchange = async e => { const d = e.target.files[0]; e.target.value = ""; if (!d) return;
   try { const n = JSON.parse(await d.text()); if (!Array.isArray(n) || !n.every(gueltig)) throw 0; if (depot.length && !confirm("Aktuelles Depot durch die Sicherung ersetzen?")) return; depot = n; depotSpeichern(); } catch { $("dfehler").textContent = "Diese Datei ist keine gültige Depot-Sicherung."; } };
 
-warnung(); liste(); detail(); wochenPruefung(); pruefung(); backtest(); regeln(); saisonStart(); bilanz(); depotZeigen(); marktListe(); marktPruefung();
+warnung(); liste(); detail(); wochenPruefung(); pruefung(); backtest(); regeln(); saisonStart(); bilanz(); depotZeigen(); marktListe(); marktPruefung(); uebersicht();
 let t; let breite = innerWidth; addEventListener("resize", () => { if (innerWidth === breite) return; breite = innerWidth; clearTimeout(t); t = setTimeout(() => { if (!$("b-markt").hidden) marktListe(); if ($("b-aktien").hidden) return; detail(); backtest(); }, 150); });
 </script>
 </body>

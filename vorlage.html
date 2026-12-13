@@ -88,7 +88,7 @@ header{gap:10px}.maerkte{gap:16px;flex-wrap:nowrap;overflow-x:auto;scrollbar-wid
 .filter{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:3px}.filter>*{flex:none}
 input,select{font-size:16px}
 .liste{max-height:none;overflow:visible}.liste th{position:static}
-.liste th:nth-child(4),.liste td:nth-child(4),.liste th:nth-child(6),.liste td:nth-child(6){display:none}
+.liste th:nth-child(4),.liste td:nth-child(4),.liste th:nth-child(6),.liste td:nth-child(6),.liste th:nth-child(7),.liste td:nth-child(7){display:none}
 .liste td,.liste th button{padding-left:8px;padding-right:8px}.liste td .name{max-width:108px}.liste tr>:first-child{padding-left:12px}
 .liste .sig{white-space:normal;line-height:1.25;text-align:left}
 #skopf{display:none}#b-saison table:has(#szeilen),#szeilen,#szeilen tr.auf,#szeilen tr.auf td{display:block}
@@ -141,6 +141,7 @@ body.offen #zurueck{display:block;position:fixed;z-index:11;left:0;right:0;top:0
   <button id="zurueck">‹ Zurück zur Liste</button>
   <aside class="karte" id="detail" aria-live="polite"></aside>
 </div>
+<section class="karte abschnitt" id="wpruefung"></section>
 <section class="karte abschnitt" id="pruefung"></section>
 <section class="karte abschnitt" id="backtest"></section>
 <section class="karte abschnitt" id="regeln"></section>
@@ -170,7 +171,8 @@ $("design").onchange = e => { const t = e.target.value; if (t === "auto") delete
 
 // ---------- Liste ----------
 const zustand = {signal: "", region: "", sektor: "", suche: "", spalte: "signal", ab: false, wahl: D.aktien[0]?.ticker};
-const SPALTEN = [["ticker", "Aktie"], ["signal", "Signal"], ["score", "Punkte"], ["kurs", "Kurs"], ["tag", "Tag"], ["mom6", "6 Monate"]];
+const SPALTEN = [["ticker", "Aktie"], ["signal", "Signal"], ["score", "Punkte"], ["kurs", "Kurs"], ["tag", "Tag"], ["mom6", "6 Monate"], ["ueblich", "Übliche Woche"]];
+for (const a of D.aktien) a.ueblich = a.woche?.ueblich ?? null;
 const anzahl = s => D.aktien.filter(a => a.signal === s).length;
 const optionen = (feld, alle) => `<option value="">${alle}</option>` + [...new Set(D.aktien.map(a => a[feld]))].sort().map(v => `<option>${esc(v)}</option>`).join("");
 $("filter").innerHTML = `<button data-s="" aria-pressed="true">Alle ${D.aktien.length}</button>` +
@@ -190,7 +192,7 @@ function liste() {
     if (x == null || y == null) return (x == null) - (y == null);
     return (typeof x === "string" ? x.localeCompare(y) : x - y) * (z.ab ? -1 : 1) || b.score - a.score; });
   $("kopfzeile").innerHTML = SPALTEN.map(([k, t]) => `<th ${k === z.spalte ? `aria-sort="${z.ab ? "descending" : "ascending"}"` : ""}><button data-sp="${k}">${t}${k === z.spalte ? (z.ab ? " ↓" : " ↑") : ""}</button></th>`).join("");
-  $("zeilen").innerHTML = r.map(a => `<tr tabindex="0" data-t="${esc(a.ticker)}" aria-selected="${a.ticker === z.wahl}"><td><b>${esc(a.ticker)}</b><span class="name">${esc(a.name)}</span></td><td>${sig(a.signal)}</td><td><b>${num(a.score, 0)}</b></td><td>${geld(a.kurs, a.waehrung)}</td><td class="${ri(a.tag)}">${pct(a.tag)}</td><td class="${ri(a.mom6)}">${pct(a.mom6)}</td></tr>`).join("");
+  $("zeilen").innerHTML = r.map(a => `<tr tabindex="0" data-t="${esc(a.ticker)}" aria-selected="${a.ticker === z.wahl}"><td><b>${esc(a.ticker)}</b><span class="name">${esc(a.name)}</span></td><td>${sig(a.signal)}</td><td><b>${num(a.score, 0)}</b></td><td>${geld(a.kurs, a.waehrung)}</td><td class="${ri(a.tag)}">${pct(a.tag)}</td><td class="${ri(a.mom6)}">${pct(a.mom6)}</td><td>${a.ueblich == null ? "–" : "± " + pctO(a.ueblich)}</td></tr>`).join("");
   $("leer").hidden = r.length > 0;
 }
 function waehle(tr) { zustand.wahl = tr.dataset.t; for (const x of $("zeilen").children) x.setAttribute("aria-selected", x === tr);
@@ -241,7 +243,7 @@ const prognosen = Object.entries(D.pruefung);
 function prognoseHtml(a, pr = prognosen, wer = "Aktien", preis = v => geld(v, a.waehrung)) {
   const zeilen = pr.filter(([h]) => a.prognose[h]).map(([h, g]) => { const p = a.prognose[h], pos = v => Math.max(0, Math.min(100, (v - p.tief) / (p.hoch - p.tief) * 100));
     const urteil = !g.nutzbar ? "Richtung nicht vorhersagbar" : p.p >= .65 ? "▲ Steigt eher" : p.p <= .4 ? "▼ Fällt eher" : "Keine klare Richtung";
-    return `<div class="prog"><div class="zeile"><b>In ${h === "1 Monat" ? "1 Monat" : "3 Monaten"}</b><span>${urteil}</span></div>
+    return `<div class="prog"><div class="zeile"><b>In ${h === "3 Monate" ? "3 Monaten" : h}</b><span>${urteil}</span></div>
     <div class="band"><i style="left:${pos(a.kurs)}%"></i><b style="left:${pos(p.mitte)}%"></b></div>
     <div class="zeile"><span>${preis(p.tief)} <span class="down">${pct(p.tief / a.kurs - 1, 0)}</span></span><span>Mitte ${preis(p.mitte)}</span><span>${preis(p.hoch)} <span class="up">${pct(p.hoch / a.kurs - 1, 0)}</span></span></div>
     <div class="leise">Chance auf höheren Kurs: ${num(p.p * 100, 0)} %${g.nutzbar ? "" : ` (Durchschnitt aller ${wer}, kein Hinweis auf diesen Wert)`}</div>${p.saison.jahre >= 5 ? `<div class="leise">Saison: im gleichen Zeitraum in ${p.saison.plus} der letzten ${p.saison.jahre} Jahre gestiegen, im Mittel ${pct(p.saison.mittel)}</div>` : ""}</div>`; }).join("");
@@ -262,6 +264,39 @@ function schnitt(w, n) { const aus = []; let s = 0, gut = 0;
   w.forEach((v, i) => { if (v != null) { s += v; gut++; } if (i >= n && w[i - n] != null) { s -= w[i - n]; gut--; } aus.push(gut === n ? s / n : null); });
   return aus.slice(-D.tage.length); }
 
+// ---------- Wochenschwankungen ----------
+function wocheHtml(a) {
+  const w = a.woche; if (!w) return `<h3>Wochenschwankung</h3><p class="leise">Zu kurze Kurshistorie.</p>`;
+  const v = w.zuletzt / w.ueblich, lage = v >= 1.3 ? "In den letzten 13 Wochen schwankte sie stärker als sonst." : v <= .7 ? "In den letzten 13 Wochen schwankte sie weniger als sonst." : "Die letzten 13 Wochen waren etwa so unruhig wie sonst.";
+  return `<h3>Wochenschwankung</h3><p>In einer üblichen Woche bewegt sich der Kurs um etwa <b>${pctO(w.ueblich)}</b> nach oben oder unten. ${lage}</p>
+  <p style="margin-top:4px">Letzte Woche: <b>${pct(w.letzte)}</b>, ${w.auffaellig ? "ungewöhnlich stark für diese Aktie." : "nicht ungewöhnlich."}</p>
+  <div id="wchart" style="margin-top:8px"></div><p class="leise">Veränderung je Woche, letzte 52 Wochen. Gestrichelt: Nur jede zehnte Woche war stärker.</p>
+  <div class="kz" style="margin-top:6px">${[["Beste Woche", `${pct(w.beste)} (${w.beste_am})`], ["Schlechteste Woche", `${pct(w.schlechteste)} (${w.schlechteste_am})`], ["Wochen im Plus", pctO(w.plus, 0)], ["Ungewöhnlich ab", "± " + pctO(w.stark)]].map(([n, x]) => `<div><span>${n}</span>${x}</div>`).join("")}</div>`;
+}
+function wochenChart(ziel, a) {
+  const w = a.woche; if (!ziel || !w) return;
+  const W = Math.max(ziel.clientWidth, 260), H = 150, L = 48, R = 8, T = 8, B = 22, n = w.verlauf.length, tage = D.wochen.tage.slice(-n);
+  const max = Math.max(w.stark, ...w.verlauf.map(v => Math.abs(v ?? 0))), schritt = [.02, .05, .1, .2, .5, 1, 2].find(s => s >= max / 2) ?? 5, hi = Math.ceil(max / schritt) * schritt;
+  const y = v => T + (hi - v) / (2 * hi) * (H - T - B), b = (W - L - R) / n, x = i => L + i * b; let s = "";
+  for (let v = -hi; v <= hi + schritt / 2; v += schritt) s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--${Math.abs(v) < 1e-9 ? "axis" : "grid"})"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${num(v * 100, 0).replace("-0", "0")} %</text>`;
+  w.verlauf.forEach((v, i) => { if (v) s += `<rect x="${x(i) + 1}" width="${Math.max(1, b - 2)}" y="${Math.min(y(v), y(0))}" height="${Math.max(1, Math.abs(y(v) - y(0)))}" rx="1" fill="var(--s1)"/>`; });
+  for (const v of [w.stark, -w.stark]) s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--ink2)" stroke-dasharray="4 4"/>`;
+  for (const [i, anker] of [[0, "start"], [Math.round(n / 2), "middle"], [n - 1, "end"]]) s += `<text x="${x(i) + (i ? b / 2 : 0)}" y="${H - 4}" text-anchor="${anker}">${tage[i].slice(3)}</text>`;
+  ziel.className = "chart"; ziel.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Wöchentliche Veränderung ${esc(a.name)}, 52 Wochen">${s}</svg><div class="tip"></div>`;
+  const tip = ziel.querySelector(".tip");
+  ziel.onpointermove = e => { const r = ziel.getBoundingClientRect(), i = Math.max(0, Math.min(n - 1, Math.floor(((e.clientX - r.left) / r.width * W - L) / b)));
+    tip.innerHTML = `<b>Woche bis ${tage[i]}</b><br>${pct(w.verlauf[i])}`; tip.style.display = "block"; const tx = x(i) / W * r.width; tip.style.left = (tx > r.width / 2 ? tx - tip.offsetWidth - 10 : tx + 14) + "px"; tip.style.top = "8px"; };
+  ziel.onpointerleave = () => { tip.style.display = "none"; };
+}
+function wochenPruefung() {
+  const p = D.wochen.pruefung, z = [["Stark gefallen", p.gefallen], ["Stark gestiegen", p.gestiegen]].filter(([, v]) => v);
+  if (!z.length) { $("wpruefung").hidden = true; return; }
+  const ja = z.filter(([, v]) => v.nutzbar), klein = z.filter(([, v]) => Math.abs(v.t_wert) >= 3 && v.jahre_gleich >= .6 * v.jahre);
+  $("wpruefung").innerHTML = `<h2>Was geschah nach ungewöhnlich starken Wochen?</h2><p class="breit">${ja.length ? ja.map(([n, v]) => `Aktien, die in einer Woche ${n.toLowerCase()} waren, liefen in der Folgewoche im Schnitt ${pctO(Math.abs(v.vorteil), 2)} ${v.vorteil > 0 ? "besser" : "schlechter"} als die übrigen.`).join(" ") + " In die Signale fließt das nicht ein." : (klein.length ? klein.map(([n, v]) => `Waren Aktien in einer Woche ${n.toLowerCase()}, liefen sie in der Folgewoche im Schnitt ${pctO(Math.abs(v.vorteil), 2)} ${v.vorteil > 0 ? "besser" : "schlechter"} als die übrigen, und das in ${v.jahre_gleich} von ${v.jahre} Jahren.`).join(" ") + " Das Muster ist beständig, aber kleiner als die Handelskosten und damit nicht nutzbar." : "Kein verlässliches Muster: Aus einer starken Woche lässt sich nicht ableiten, wie die Aktie danach läuft.") + " Die Wochenschwankung hilft dir dabei, normale von ungewöhnlichen Bewegungen zu unterscheiden, sie ist kein Signal."}</p>
+  <div class="rahmen"><table style="margin-top:10px"><thead><tr>${["Woche davor", "In der Folgewoche gestiegen", "Alle Aktien gestiegen", "Abstand zum Durchschnitt", "Gleiche Richtung in", "Fälle", "Nutzbar"].map(t => `<th style="padding:8px 12px">${t}</th>`).join("")}</tr></thead><tbody>${z.map(([n, v]) => `<tr><td>${n}</td><td style="text-align:right">${pctO(v.danach_gestiegen, 0)}</td><td>${pctO(p.alle_gestiegen, 0)}</td><td>${pct(v.vorteil, 2)}</td><td>${v.jahre_gleich} von ${v.jahre} Jahren</td><td>${num(v.n, 0)}</td><td>${v.nutzbar ? "✓ ja" : "✕ nein"}</td></tr>`).join("")}</tbody></table></div>
+  <p class="leise breit" style="margin-top:12px">Als stark gilt eine Woche, die heftiger war als 90 % der Wochen dieser Aktie in den drei Jahren davor. Nutzbar wäre ein Muster nur, wenn der Abstand mindestens 0,4 % beträgt (so viel kosten Kauf und Verkauf ungefähr), klar über Zufall liegt und in mindestens 60 % der Jahre auftrat. Die Watchlist besteht aus heutigen Gewinnern, deshalb ist die Erholung nach Verlusten eher überzeichnet.</p>`;
+}
+
 // ---------- Detailansicht ----------
 function detail() {
   const a = D.aktien.find(x => x.ticker === zustand.wahl); if (!a) return;
@@ -274,11 +309,13 @@ function detail() {
   <ul>${a.warnungen.map(t => `<li data-z="!">${esc(t)}</li>`).join("")}${a.gruende.map(t => `<li data-z="${t[0] === "+" ? "+" : "–"}">${esc(t.slice(1))}</li>`).join("")}</ul>
   ${prognoseHtml(a)}
   ${legende(reihen)}<div id="kurschart"></div>
+  ${wocheHtml(a)}
   ${mitPlan ? `<h3>${a.signal === "Kriterien erfüllt" ? "Handelsplan" : "Marken auf Basis des aktuellen Kurses"}</h3><div class="plan"><div><span>Einstiegszone</span><b>${num(a.plan.einstieg_von)}–${geld(a.plan.einstieg_bis, w)}</b></div><div><span>${D.cfg.stop_empfehlen ? "Stop-Loss" : "Risikomarke (Stop)"}</span><b>${geld(a.plan.stop, w)}</b> ${pct(a.plan.stop / a.kurs - 1)}</div><div><span>Gewinnmarke</span><b>${geld(a.plan.ziel, w)}</b> ${pct(a.plan.ziel / a.kurs - 1)}</div></div>` : ""}
   ${a.signal === "Kriterien erfüllt" ? `<h3>Positionsgröße</h3><div class="rechner"><label>Depotwert in €<input id="depot" type="number" min="0" step="500"></label><label>Risiko je Trade in %<input id="risiko" type="number" min="0.1" max="10" step="0.1"></label><label>Max. Anteil in %<input id="anteil" type="number" min="1" max="100"></label></div><p id="groesse" style="margin-top:8px"></p>` : ""}
   <h3>Punkte im Vergleich zur Watchlist (0–100)</h3>${meter("Gesamt", a.score)}${Object.entries(a.teil).map(([n, v]) => meter(n, v)).join("")}
   <h3>Kennzahlen</h3><div class="kz">${kz.map(([n, v]) => `<div><span>${n}</span>${v}</div>`).join("")}</div>`;
   linien($("kurschart"), D.tage, reihen, {format: v => geld(v, w), label: `Kursverlauf ${a.name}, 12 Monate`});
+  wochenChart($("wchart"), a);
   if (a.signal === "Kriterien erfüllt") {
     const felder = {depot: 10000, risiko: 1, anteil: 10};
     const rechne = () => { const [d, r, m] = Object.keys(felder).map(k => Math.max(0, +$(k).value || 0)), fx = D.fx[w];
@@ -458,7 +495,7 @@ $("dladen").onclick = () => $("ddatei").click();
 $("ddatei").onchange = async e => { const d = e.target.files[0]; e.target.value = ""; if (!d) return;
   try { const n = JSON.parse(await d.text()); if (!Array.isArray(n) || !n.every(gueltig)) throw 0; if (depot.length && !confirm("Aktuelles Depot durch die Sicherung ersetzen?")) return; depot = n; depotSpeichern(); } catch { $("dfehler").textContent = "Diese Datei ist keine gültige Depot-Sicherung."; } };
 
-warnung(); liste(); detail(); pruefung(); backtest(); regeln(); saisonStart(); bilanz(); depotZeigen(); marktListe(); marktPruefung();
+warnung(); liste(); detail(); wochenPruefung(); pruefung(); backtest(); regeln(); saisonStart(); bilanz(); depotZeigen(); marktListe(); marktPruefung();
 let t; let breite = innerWidth; addEventListener("resize", () => { if (innerWidth === breite) return; breite = innerWidth; clearTimeout(t); t = setTimeout(() => { if (!$("b-markt").hidden) marktListe(); if ($("b-aktien").hidden) return; detail(); backtest(); }, 150); });
 </script>
 </body>

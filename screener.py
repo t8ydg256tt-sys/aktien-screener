@@ -20,6 +20,7 @@ import maerkte as mk
 import prognose
 import regeln
 import saison
+import wochen
 
 INDEX_US, INDEX_DE, INDEX_EU = "^GSPC", "^GDAXI", "^STOXX50E"
 INDIZES = {INDEX_US: "S&P 500", INDEX_DE: "DAX", INDEX_EU: "Euro Stoxx 50"}
@@ -163,6 +164,8 @@ def analysiere(cfg: dict, speicher) -> dict:
     prog = prognose.prognose(lang[ticker], lang[SP500_TR], speicher)
     print("Suche Saisonmuster und prüfe sie an den Folgejahren ...")
     kal = saison.kalender(*(alt[f][ticker] for f in ("Close", "High", "Low")), speicher)
+    print("Untersuche Wochenschwankungen ...")
+    woch = wochen.werte_aus(lang[ticker], speicher)
     print("Prüfe Stop und Marktfilter ...")
 
     def pruefe_regeln():
@@ -176,6 +179,7 @@ def analysiere(cfg: dict, speicher) -> dict:
     markt = mk.werte_aus(markt_roh, lang[SP500_TR], cfg, speicher)
     for a in aktien:
         a["prognose"] = prog["aktien"][a["ticker"]]
+        a["woche"] = woch["aktien"].get(a["ticker"])
     aktien.sort(key=lambda a: (REIHENFOLGE[a["signal"]], -(a["score"] if a["score"] == a["score"] else 0)))
 
     waehrungen = sorted({a["waehrung"] for a in aktien + markt["werte"]} - {"EUR", ""})
@@ -203,6 +207,7 @@ def analysiere(cfg: dict, speicher) -> dict:
         erstellt=datetime.now().strftime("%d.%m.%Y %H:%M"), stand=stand,
         tage=[d.strftime("%d.%m.%Y") for d in close.index[-252:]], aktien=aktien, maerkte=maerkte,
         fx=fx, ohne=ohne, pruefung=prog["pruefung"], saison=kal, regeln=regel, markt=markt,
+        wochen=dict(tage=woch["tage"], pruefung=woch["pruefung"]),
         geprueft=speicher.stand["datum"], bilanz=bilanz.werte_aus(verlauf, in_euro, etf),
         # untere Dreiecksmatrix in Prozent, hält die Datei klein
         korr=dict(namen=list(korr), werte=[[None if v != v else round(v * 100) for v in z[:i]]
@@ -291,6 +296,10 @@ def main() -> None:
     for name, g in erg["saison"]["pruefung"].items():
         print(f"  Saisonmuster '{name}': historisch {g['versprochen']:.0%}, danach eingetreten {g['eingetreten']:.0%} "
               f"(alle Aktien im selben Zeitraum {g['alle']:.0%})")
+    for name in ("gefallen", "gestiegen"):
+        if w := erg["wochen"]["pruefung"].get(name):
+            print(f"  Nach stark {name}en Wochen: {w['vorteil']:+.2%} gegenüber allen Aktien, t {w['t_wert']:.1f}, "
+                  f"{w['jahre_gleich']} von {w['jahre']} Jahren, {'nutzbar' if w['nutzbar'] else 'nicht nutzbar'}")
     for g, v in erg["markt"]["gruppen"].items():
         t = v["trend"]
         print(f"  {g}: Aufwärtstrend ging in {t['auf']['weiter'] or 0:.0%}, Abwärtstrend in {t['ab']['weiter'] or 0:.0%} der Monate weiter "

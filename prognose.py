@@ -12,7 +12,7 @@ import pandas as pd
 
 import analyse as an
 
-HORIZONTE = {"1 Monat": 21, "3 Monate": 63}
+HORIZONTE = {"1 Woche": 5, "1 Monat": 21, "3 Monate": 63}
 QUANTILE = (0.10, 0.50, 0.90)  # 80-%-Spanne und Mitte
 SCHRITT = 5                    # nur jeder 5. Handelstag, Nachbartage sind fast identisch
 MIN_TAGE = 1800                # rund 7 Jahre Lernphase, damit Saisonmuster erkennbar sind

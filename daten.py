@@ -158,7 +158,7 @@ class Pruefspeicher:
     """
     def __init__(self, pfad: Path = PRUEF_CACHE, neu: bool = False):
         h = hashlib.sha256(time.strftime("%G-%V").encode())
-        for f in ("watchlist.txt", "config.json", "analyse.py", "prognose.py", "saison.py", "regeln.py", "maerkte.py", "wochen.py"):
+        for f in ("watchlist.txt", "config.json", "analyse.py", "prognose.py", "saison.py", "regeln.py", "maerkte.py", "wochen.py", "faktoren.py", "elliott.py"):
             h.update((ORDNER / f).read_bytes())
         self.pfad, self.stand = pfad, dict(schluessel=h.hexdigest(), datum=time.strftime("%d.%m.%Y"), werte={})
         if not neu:

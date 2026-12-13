@@ -16,6 +16,8 @@ import pandas as pd
 import analyse as an
 import bilanz
 import daten
+import elliott
+import faktoren
 import maerkte as mk
 import prognose
 import regeln
@@ -27,6 +29,7 @@ INDEX_US, INDEX_DE, INDEX_EU = "^GSPC", "^GDAXI", "^STOXX50E"
 INDIZES = {INDEX_US: "S&P 500", INDEX_DE: "DAX", INDEX_EU: "Euro Stoxx 50"}
 WELT_ETF = "EUNL.DE"  # iShares Core MSCI World in Euro, Maßstab der Trefferbilanz
 SP500_TR = "^SP500TR"  # inkl. Dividenden, passend zu den bereinigten Aktienkursen
+HANDEL, WELLEN = "Handel & Risiko", "Elliott-Wellen"
 REIHENFOLGE = {an.KAUF: 0, an.WARTEN: 1, an.HALTEN: 2, an.MEIDEN: 3, an.KEINE: 4}
 SEKTOREN = {
     "Technology": "Technologie", "Financial Services": "Finanzen", "Healthcare": "Gesundheit",
@@ -87,6 +90,10 @@ def gruende(a: dict, f: dict) -> list[str]:
             g.append(f"+{gut} ({f[k]:.0f}/100)")
         elif f[k] <= 35:
             g.append(f"-{schlecht} ({f[k]:.0f}/100)")
+    if HANDEL in f and f[HANDEL] >= 65:
+        g.append(f"+Ruhiger Kurs, reger Handel ({f[HANDEL]:.0f}/100)")
+    elif HANDEL in f and f[HANDEL] <= 35:
+        g.append(f"-Unruhiger Kurs oder schwacher Handel ({f[HANDEL]:.0f}/100)")
     if a["vola"] > 0.40:
         g.append(f"-Hohe Schwankung ({a['vola']:.0%} pro Jahr)")
     return g
@@ -116,7 +123,23 @@ def analysiere(cfg: dict, speicher) -> dict:
 
     roh = pd.DataFrame({x: an.kennzahlen(infos[x]) for x in ticker}).T
     sektor = pd.Series({x: infos[x].get("sector") or "Unbekannt" for x in ticker})
-    fund = an.fundamental(roh, sektor)
+    alt = {f: d.ffill(limit=5) for f, d in lang_roh.items()}
+    lang = alt["Close"]
+    print("Lade Wechselkurse ...")
+    waehrungen = sorted(({waehrung(x, infos[x]) for x in ticker} | {"USD", "USX"}) - {"EUR", ""})
+    fxv, etf = wechselkurse(waehrungen, close.index)
+    fx = {w: float(fxv[w].iloc[-1]) for w in fxv}
+    print("Rechne Marktfaktoren und suche Elliott-Wellen ...")
+    # London notiert in Pence, Dollar oder Euro: ohne Angabe von Yahoo wäre der Umsatz geraten
+    je_euro = pd.Series({x: math.nan if x.endswith(".L") and not infos[x].get("currency") else fx.get(waehrung(x, infos[x]), math.nan)
+                         for x in ticker})
+    markt_f = faktoren.tabelle(lang[ticker], stueck[ticker].reindex(lang.index), je_euro)
+    rang = faktoren.raenge(markt_f)
+    wellen = elliott.werte_aus(lang[ticker], speicher)
+    fund = an.fundamental(roh, sektor, {
+        HANDEL: (rang.mean(axis=1).where(rang.notna().sum(axis=1) >= 2), cfg["gewicht_handel_risiko"]),
+        WELLEN: (pd.Series({x: 50.0 + 50 * wellen["aktien"].get(x, {}).get("richtung", 0) for x in ticker}), cfg["gewicht_elliott"])})
+    gruppen = [g for g in (*an.GRUPPEN, HANDEL, WELLEN) if g in fund]
 
     maerkte, schwach = [], {}
     for i, name in INDIZES.items():
@@ -148,11 +171,10 @@ def analysiere(cfg: dict, speicher) -> dict:
             ticker=x, name=info.get("longName") or info.get("shortName") or x, region=reg,
             sektor=SEKTOREN.get(sektor[x], sektor[x]), waehrung=waehrung(x, info),
             signal=sig, aktion=aktion, warnungen=warn, gruende=gruende(a, fund.loc[x]),
-            teil={g: float(fund[g][x]) for g in an.GRUPPEN},
+            teil={g: float(fund[g][x]) for g in gruppen},
+            faktoren={g: float(v) for g, v in rang.loc[x].items()}, elliott=wellen["aktien"].get(x),
             kz={n: float(v) for n, v in roh.loc[x].items()},
             dividende=an._zahl(info.get("dividendYield")),
-            # Bei Banken und Versicherern sagt das Verhältnis nichts aus
-            zahlungsfaehig=None if sektor[x] == "Financial Services" else an._zahl(info.get("currentRatio")),
             tag=float(k["Close"][x].dropna().pct_change().iloc[-1])  # eigene Handelstage, nicht die anderer Börsen
             , mom6=float(t["mom6"][x]),
             plan=an.plan(kurs, a["atr"], cfg) if math.isfinite(a["atr"]) else None,
@@ -163,8 +185,6 @@ def analysiere(cfg: dict, speicher) -> dict:
     if fehlt := [n for i, n in INDIZES.items() if n not in {m["name"] for m in maerkte}]:
         print("Hinweis: Keine Kurse für", ", ".join(fehlt), "- der Markthinweis fehlt dort.")
     print("Rechne Prognosen und prüfe sie an vergangenen Jahren ...")
-    alt = {f: d.ffill(limit=5) for f, d in lang_roh.items()}
-    lang = alt["Close"]
     prog = prognose.prognose(lang[ticker], lang[SP500_TR], speicher)
     print("Suche Saisonmuster und prüfe sie an den Folgejahren ...")
     kal = saison.kalender(*(alt[f][ticker] for f in ("Close", "High", "Low")), speicher)
@@ -186,16 +206,10 @@ def analysiere(cfg: dict, speicher) -> dict:
         a["woche"] = woch["aktien"].get(a["ticker"])
     aktien.sort(key=lambda a: (REIHENFOLGE[a["signal"]], -(a["score"] if a["score"] == a["score"] else 0)))
 
-    waehrungen = sorted({a["waehrung"] for a in aktien + markt["werte"]} - {"EUR", ""})
-    print("Lade Wechselkurse und rechne Backtest ...")
-    fxv, etf = wechselkurse(waehrungen, close.index)
-    fx = {w: float(fxv[w].iloc[-1]) for w in fxv}
-
+    print("Rechne Backtest ...")
     heutige = {a["ticker"]: a for a in aktien}
     for x, a in heutige.items():
-        # London notiert in Pence, Dollar oder Euro: ohne Angabe von Yahoo wäre der Umsatz geraten
-        geraten = x.endswith(".L") and not infos[x].get("currency")
-        v = a["volumen"] = None if geraten else volumen.werte_aus(k["Close"][x], stueck[x], fx.get(a["waehrung"]))
+        v = a["volumen"] = volumen.werte_aus(k["Close"][x], stueck[x], je_euro[x])
         a["wenig_handel"] = bool(v and v["umsatz"] < cfg["min_umsatz_mio_euro"] * 1e6)
         if a["wenig_handel"]:
             mio = f"{v['umsatz'] / 1e6:.1f}".replace(".", ",")
@@ -219,6 +233,8 @@ def analysiere(cfg: dict, speicher) -> dict:
         erstellt=datetime.now().strftime("%d.%m.%Y %H:%M"), stand=stand,
         tage=[d.strftime("%d.%m.%Y") for d in close.index[-252:]], aktien=aktien, maerkte=maerkte,
         fx=fx, ohne=ohne, pruefung=prog["pruefung"], saison=kal, regeln=regel, markt=markt | dict(depot=mk.DEPOT_GRUPPEN),
+        tage_lang=[d.strftime("%d.%m.%Y") for d in close.index[-451:]], wellen=wellen["pruefung"],
+        faktoren=speicher("faktoren", lambda: faktoren.pruefe(lang[ticker], markt_f)),
         wochen=dict(tage=woch["tage"], pruefung=woch["pruefung"]),
         geprueft=speicher.stand["datum"], bilanz=bilanz.werte_aus(verlauf, in_euro, etf),
         # untere Dreiecksmatrix in Prozent, hält die Datei klein
@@ -312,6 +328,10 @@ def main() -> None:
         if w := erg["wochen"]["pruefung"].get(name):
             print(f"  Nach stark {name}en Wochen: {w['vorteil']:+.2%} gegenüber allen Aktien, t {w['t_wert']:.1f}, "
                   f"{w['jahre_gleich']} von {w['jahre']} Jahren, {'nutzbar' if w['nutzbar'] else 'nicht nutzbar'}")
+    for name, v in erg["faktoren"].items():
+        print(f"  Faktor {name:10} {v['vorteil']:+.2%} je Monat gegenüber allen Aktien, t {v['t_wert']:.1f}, {'nutzbar' if v['nutzbar'] else 'kein Vorteil'}")
+    if v := erg["wellen"].get("gesamt"):
+        print(f"  Elliott-Wellen: steigende minus fallende Muster {v['vorteil']:+.2%} in 3 Monaten, t {v['t_wert']:.1f}, {'nutzbar' if v['nutzbar'] else 'kein Vorteil'}")
     for g, v in erg["markt"]["gruppen"].items():
         t = v["trend"]
         print(f"  {g}: Aufwärtstrend ging in {t['auf']['weiter'] or 0:.0%}, Abwärtstrend in {t['ab']['weiter'] or 0:.0%} der Monate weiter "

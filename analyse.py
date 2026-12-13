@@ -62,6 +62,7 @@ KENNZAHLEN = {
     "roe": ("Qualität", True),
     "marge": ("Qualität", True),
     "verschuldung": ("Qualität", False),
+    "zahlungsfaehig": ("Qualität", True),
     "umsatzwachstum": ("Wachstum", True),
     "gewinnwachstum": ("Wachstum", True),
 }
@@ -99,13 +100,17 @@ def kennzahlen(info: dict) -> dict:
         "roe": _zahl(info.get("returnOnEquity")),
         "marge": _zahl(info.get("profitMargins")),
         "verschuldung": nan if bank else _zahl(info.get("debtToEquity")),
+        "zahlungsfaehig": nan if bank else _zahl(info.get("currentRatio")),
         "umsatzwachstum": _zahl(info.get("revenueGrowth")),
         "gewinnwachstum": _zahl(info.get("earningsGrowth")),
     }
 
 
-def fundamental(roh: pd.DataFrame, sektor: pd.Series) -> pd.DataFrame:
-    """Prozentränge je Kennzahl: halb gegen alle, halb gegen den eigenen Sektor (ab 5 Werten)."""
+def fundamental(roh: pd.DataFrame, sektor: pd.Series, zusatz: dict[str, tuple[pd.Series, float]] | None = None) -> pd.DataFrame:
+    """Prozentränge je Kennzahl: halb gegen alle, halb gegen den eigenen Sektor (ab 5 Werten).
+
+    'zusatz' sind weitere Gruppen aus den Kursen: Name -> (Punkte 0-100, Anteil an der Punktzahl).
+    """
     raenge = pd.DataFrame(index=roh.index, columns=list(KENNZAHLEN), dtype=float)
     for k, (_, hoch) in KENNZAHLEN.items():
         s = roh[k].astype(float)
@@ -117,8 +122,12 @@ def fundamental(roh: pd.DataFrame, sektor: pd.Series) -> pd.DataFrame:
     out = pd.DataFrame(index=roh.index)
     for g in GRUPPEN:
         out[g] = raenge[[k for k, (gr, _) in KENNZAHLEN.items() if gr == g]].mean(axis=1)
-    gew = pd.Series(GRUPPEN)
-    score = out[list(GRUPPEN)].mul(gew).sum(axis=1) / out[list(GRUPPEN)].notna().mul(gew).sum(axis=1)
+    zusatz = {g: z for g, z in (zusatz or {}).items() if z[1] > 0}
+    rest = 1 - sum(w for _, w in zusatz.values())
+    gew = pd.Series({g: w * rest for g, w in GRUPPEN.items()} | {g: w for g, (_, w) in zusatz.items()})
+    for g, (punkte, _) in zusatz.items():
+        out[g] = punkte.reindex(roh.index)
+    score = out[list(gew.index)].mul(gew).sum(axis=1) / out[list(gew.index)].notna().mul(gew).sum(axis=1)
     # Zu lückenhafte Daten ergeben keine Punktzahl statt einer scheinbar genauen
     out["score"] = score.where(roh[list(KENNZAHLEN)].notna().sum(axis=1) >= 4)
     return out
@@ -129,7 +138,7 @@ def fundamental(roh: pd.DataFrame, sektor: pd.Series) -> pd.DataFrame:
 def signal(a: dict, cfg: dict) -> tuple[str, str, list[str]]:
     """Liefert (Signal, Handlungsempfehlung, Hinweise) nach festen Regeln.
 
-    Über das Signal entscheidet nur die Fundamental-Punktzahl. Kursverlauf und Trend erscheinen
+    Über das Signal entscheidet nur die Punktzahl. Kursverlauf und Trend erscheinen
     als Hinweis, weil die technische Auswahl im Backtest schlechter war als der Durchschnitt.
     """
     kurs, sma50, sma200, score = a["kurs"], a["sma50"], a["sma200"], a["score"]

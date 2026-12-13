@@ -175,7 +175,7 @@ def analysiere(cfg: dict, speicher) -> dict:
         return regeln.pruefe(*(alt[f][ticker] for f in ("Close", "High", "Low")), markt_ok, cfg)
 
     regel = speicher("regeln", pruefe_regeln)
-    print("Werte Rohstoffe und Währungen aus ...")
+    print("Werte Rohstoffe, Währungen und Krypto aus ...")
     markt = mk.werte_aus(markt_roh, lang[SP500_TR], cfg, speicher)
     for a in aktien:
         a["prognose"] = prog["aktien"][a["ticker"]]
@@ -190,9 +190,9 @@ def analysiere(cfg: dict, speicher) -> dict:
     heutige = {a["ticker"]: a for a in aktien}
     in_euro = pd.DataFrame({x: close[x] / fxv[a["waehrung"]] for x, a in heutige.items() if a["waehrung"] in fx},
                            index=close.index)
-    metalle = [m for m in markt["werte"] if m["gruppe"] == "Edelmetalle"]
-    mit_metall = in_euro.assign(**{m["ticker"]: markt_roh["Close"][m["ticker"]].reindex(close.index, method="ffill") / fxv["USD"]
-                                   for m in metalle})
+    depotwerte = [m for m in markt["werte"] if m["gruppe"] in mk.DEPOT_GRUPPEN]
+    mit_markt = in_euro.assign(**{m["ticker"]: markt_roh["Close"][m["ticker"]].reindex(close.index, method="ffill") / fxv["USD"]
+                                   for m in depotwerte})
     stand = close.index[-1].strftime("%d.%m.%Y")
     verlauf = protokolliere(stand, aktien)
     for x, w in bilanz.wechsel(verlauf).items():
@@ -200,13 +200,13 @@ def analysiere(cfg: dict, speicher) -> dict:
             heutige[x] |= dict(signal_seit=w["seit"], signal_vorher=w["vorher"])
 
     # Wochenrenditen, weil die Börsen nicht gleichzeitig geöffnet sind
-    woche = mit_metall.iloc[-520:].resample("W").last().pct_change(fill_method=None)
+    woche = mit_markt.iloc[-520:].resample("W").last().pct_change(fill_method=None)
     korr = woche.corr(min_periods=52).round(2)
 
     return dict(
         erstellt=datetime.now().strftime("%d.%m.%Y %H:%M"), stand=stand,
         tage=[d.strftime("%d.%m.%Y") for d in close.index[-252:]], aktien=aktien, maerkte=maerkte,
-        fx=fx, ohne=ohne, pruefung=prog["pruefung"], saison=kal, regeln=regel, markt=markt,
+        fx=fx, ohne=ohne, pruefung=prog["pruefung"], saison=kal, regeln=regel, markt=markt | dict(depot=mk.DEPOT_GRUPPEN),
         wochen=dict(tage=woch["tage"], pruefung=woch["pruefung"]),
         geprueft=speicher.stand["datum"], bilanz=bilanz.werte_aus(verlauf, in_euro, etf),
         # untere Dreiecksmatrix in Prozent, hält die Datei klein

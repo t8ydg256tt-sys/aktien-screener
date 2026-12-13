@@ -111,13 +111,13 @@ body.offen #zurueck{display:block;position:fixed;z-index:11;left:0;right:0;top:0
 <body>
 <main>
 <header><div><h1>Aktien-Screener</h1><p class="leise" id="stand"></p></div><div class="maerkte" id="maerkte"></div><label class="leise">Design <select id="design"><option value="auto">Automatisch</option><option value="light">Hell</option><option value="dark">Dunkel</option></select></label><button id="neuladen">Aktualisieren</button></header>
-<div class="reiter" role="tablist"><button role="tab" id="t-aktien" aria-controls="b-aktien" aria-selected="true">Aktien</button><button role="tab" id="t-depot" aria-controls="b-depot" aria-selected="false">Mein Depot</button><button role="tab" id="t-saison" aria-controls="b-saison" aria-selected="false">Saison&shy;kalender</button><button role="tab" id="t-markt" aria-controls="b-markt" aria-selected="false">Rohstoffe & Währungen</button><button role="tab" id="t-bilanz" aria-controls="b-bilanz" aria-selected="false">Trefferbilanz</button></div>
+<div class="reiter" role="tablist"><button role="tab" id="t-aktien" aria-controls="b-aktien" aria-selected="true">Aktien</button><button role="tab" id="t-depot" aria-controls="b-depot" aria-selected="false">Mein Depot</button><button role="tab" id="t-saison" aria-controls="b-saison" aria-selected="false">Saison&shy;kalender</button><button role="tab" id="t-markt" aria-controls="b-markt" aria-selected="false">Weitere Märkte</button><button role="tab" id="t-bilanz" aria-controls="b-bilanz" aria-selected="false">Trefferbilanz</button></div>
 <div id="b-depot" role="tabpanel" aria-labelledby="t-depot" hidden>
 <section class="karte" id="duebersicht"></section>
 <section class="karte abschnitt"><h2>Positionen</h2><div class="rahmen" id="dpositionen"></div>
-<form class="neu" id="dneu"><label>Aktie<input name="ticker" list="dliste" required autocomplete="off" placeholder="Kürzel oder Name"></label><label>Stück<input name="st" type="number" min="0.0001" step="any" required></label><label>Kaufkurs in €<input name="kauf" type="number" min="0.0001" step="any" required></label><label>Risikomarke in € (freiwillig)<input name="stop" type="number" min="0" step="any"></label><button class="haupt">Hinzufügen</button></form>
+<form class="neu" id="dneu"><label>Aktie, Edelmetall oder Krypto<input name="ticker" list="dliste" required autocomplete="off" placeholder="Kürzel oder Name"></label><label>Stück<input name="st" type="number" min="0.00000001" step="any" required></label><label>Kaufkurs in €<input name="kauf" type="number" min="0.00000001" step="any" required></label><label>Risikomarke in € (freiwillig)<input name="stop" type="number" min="0" step="any"></label><button class="haupt">Hinzufügen</button></form>
 <datalist id="dliste"></datalist><p id="dfehler" role="alert" class="down" style="margin-top:8px"></p>
-<p class="leise breit" style="margin-top:12px">Dein Depot bleibt nur in diesem Browser gespeichert. Wenn du Browserdaten löschst, ist es weg, deshalb lohnt sich eine Sicherung. Ohne eigene Angabe wird die Risikomarke aus der üblichen Schwankung berechnet. Gold, Silber, Platin und Palladium trägst du in Unzen ein (1 Unze = 31,1 Gramm), den Kaufkurs in Euro je Unze.</p>
+<p class="leise breit" style="margin-top:12px">Dein Depot bleibt nur in diesem Browser gespeichert. Wenn du Browserdaten löschst, ist es weg, deshalb lohnt sich eine Sicherung. Ohne eigene Angabe wird die Risikomarke aus der üblichen Schwankung berechnet. Gold, Silber, Platin und Palladium trägst du in Unzen ein (1 Unze = 31,1 Gramm), den Kaufkurs in Euro je Unze. Kryptowährungen gehen auch mit Bruchteilen, zum Beispiel 0,005 Bitcoin.</p>
 <div class="filter" style="margin-top:10px"><button id="dsichern">Sicherung speichern</button><button id="dladen">Sicherung laden</button><input type="file" id="ddatei" accept=".json" hidden></div></section>
 <section class="karte abschnitt" id="dklumpen"></section>
 </div>
@@ -156,6 +156,8 @@ const num = (x, n = 2) => x == null ? "–" : x.toLocaleString("de-DE", {minimum
 const pct = (x, n = 1) => x == null ? "–" : ((s) => /[1-9]/.test(s) ? (x > 0 ? "+" : "") + s : s.replace("-", ""))(num(x * 100, n)) + " %";
 const pctO = (x, n = 1) => x == null ? "–" : num(x * 100, n) + " %";
 const geld = (x, w) => x == null ? "–" : num(x) + " " + (w === "EUR" ? "€" : w === "USD" ? "$" : w === "USX" ? "¢" : esc(w));
+// Kleine Preise (z. B. Dogecoin) brauchen mehr Nachkommastellen
+const nk = v => v == null || Math.abs(v) >= 1 ? 2 : Math.abs(v) >= .01 ? 4 : 6;
 const ri = x => x == null ? "" : x >= 0 ? "up" : "down";
 const SIG = {"Kriterien erfüllt": ["k", "✓"], "Abwarten": ["w", "!"], "Halten": ["", "="], "Meiden": ["m", "✕"], "Keine Daten": ["", "?"], "Aufwärtstrend": ["k", "↑"], "Abwärtstrend": ["m", "↓"], "Uneinheitlich": ["", "~"]};
 const sig = s => `<span class="sig ${SIG[s][0]}"><i aria-hidden="true">${SIG[s][1]}</i>${s}</span>`;
@@ -220,7 +222,7 @@ function linien(ziel, tage, reihen, {hoehe = 210, format, label}) {
   const roh = (hi - lo) / 4, p = 10 ** Math.floor(Math.log10(roh)), schritt = [1, 2, 2.5, 5, 10].map(f => f * p).find(s => s >= roh);
   lo = Math.floor(lo / schritt) * schritt; hi = Math.ceil(hi / schritt) * schritt;
   const n = tage.length, x = i => L + i / (n - 1) * (W - L - R), y = v => T + (hi - v) / (hi - lo) * (H - T - B);
-  const stellen = schritt >= 1 && schritt % 1 === 0 ? 0 : schritt >= .1 ? 1 : 2;
+  let stellen = 0; while (stellen < 8 && Math.abs(schritt * 10 ** stellen - Math.round(schritt * 10 ** stellen)) > 1e-6) stellen++;
   let s = "";
   for (let v = lo; v <= hi + schritt / 2; v += schritt) s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${num(v, stellen)}</text>`;
   for (let k = 0; k < 4; k++) { const i = Math.round(k * (n - 1) / 3); s += `<text x="${x(i)}" y="${H - 4}" text-anchor="${k === 0 ? "start" : k === 3 ? "end" : "middle"}">${tage[i].slice(3)}</text>`; }
@@ -345,7 +347,7 @@ $("methode").innerHTML = `<p>Die Punktzahl besteht nur aus Fundamentaldaten: Qua
 <p style="margin-top:8px">Die Risikomarke liegt ${num(c.stop_in_atr, 1)} durchschnittliche Tagesspannen unter dem Kurs, die Gewinnmarke beim ${num(c.ziel_chance_risiko, 1)}-Fachen des Risikos. Sie ist eine Rechengröße, keine Prognose. Alle Schwellen stehen in config.json.</p>
 <p class="leise" style="margin-top:8px">Regelbasierte Auswertung von Yahoo-Finance-Daten, die verzögert oder fehlerhaft sein können. Keine persönliche Anlageberatung: Deine finanzielle Lage fließt nicht ein.${D.ohne.length ? " Ohne Kursdaten: " + esc(D.ohne.join(", ")) + "." : ""}</p>`;
 // ---------- Saisonkalender ----------
-const K = D.saison, M = D.markt, handelbar = [...D.aktien, ...M.werte.filter(m => m.gruppe === "Edelmetalle")], nach = Object.fromEntries(handelbar.map(a => [a.ticker, a]));
+const K = D.saison, M = D.markt, handelbar = [...D.aktien, ...M.werte.filter(m => M.depot.includes(m.gruppe))], nach = Object.fromEntries(handelbar.map(a => [a.ticker, a]));
 const tag = s => s.split("-").reverse().join(".");
 const sz = {richtung: "", suche: "", spalte: "wahrscheinlich", ab: true, offen: null};
 const SSP = [["ticker", "Aktie"], ["richtung", "Muster"], ["start", "Zeitraum"], ["quote", "In Vorjahren"], ["wahrscheinlich", "Geprüfte Chance"], ["mittel", "Mittlere Bewegung"], ["stop_abstand", "Stop-Loss"]];
@@ -382,29 +384,30 @@ function saisonStart() {
 }
 // ---------- Rohstoffe und Währungen ----------
 const mz = {gruppe: "", offen: null};
-const mPreis = (a, v) => a.gruppe === "Währungen" ? v == null ? "–" : num(v, v >= 20 ? 2 : 4) : geld(v, a.waehrung);
+const mPreis = (a, v) => a.gruppe === "Währungen" ? v == null ? "–" : num(v, v >= 20 ? 2 : 4) : a.gruppe === "Kryptowährungen" ? v == null ? "–" : num(v, v >= 10000 ? 0 : nk(v)) + " $" : geld(v, a.waehrung);
 function marktListe() {
   const gr = Object.keys(M.gruppen), r = M.werte.filter(a => !mz.gruppe || a.gruppe === mz.gruppe);
   $("mfilter").innerHTML = ["", ...gr].map(g => `<button data-g="${esc(g)}" aria-pressed="${g === mz.gruppe}">${g ? esc(g) : "Alle"} ${M.werte.filter(a => !g || a.gruppe === g).length}</button>`).join("");
   $("mkopf").innerHTML = ["Wert", "Trend", "Kurs", "In Euro", "Tag", "6 Monate", "12 Monate"].map(t => `<th style="padding:10px 12px">${t}</th>`).join("");
   $("mzeilen").innerHTML = r.map(a => { const auf = mz.offen === a.ticker, e = a.waehrung ? kursEur(a) : null;
-    return `<tr class="zeile" tabindex="0" data-t="${esc(a.ticker)}" aria-expanded="${auf}"><td><b>${esc(a.name)}</b><span class="name">${a.waehrung ? "je " + esc(a.einheit) : esc((a.ticker.length < 7 ? "USD" : "") + a.ticker.replace("=X", ""))}</span></td><td>${sig(a.signal)}</td><td>${mPreis(a, a.kurs)}</td><td>${e == null ? "–" : eur(e, 2)}${a.gruppe === "Edelmetalle" && e != null ? `<span class="leise">${eur(e / 31.1035, 2)} je Gramm</span>` : ""}</td><td class="${ri(a.tag)}">${pct(a.tag)}</td><td class="${ri(a.mom6)}">${pct(a.mom6)}</td><td class="${ri(a.mom12)}">${pct(a.mom12)}</td></tr>` + (auf ? `<tr class="auf"><td colspan="${matchMedia("(max-width:700px)").matches ? 4 : 7}"><div id="mdetail"></div></td></tr>` : ""); }).join("");
+    return `<tr class="zeile" tabindex="0" data-t="${esc(a.ticker)}" aria-expanded="${auf}"><td><b>${esc(a.name)}</b><span class="name">${a.waehrung ? "je " + esc(a.einheit) : esc((a.ticker.length < 7 ? "USD" : "") + a.ticker.replace("=X", ""))}</span></td><td>${sig(a.signal)}</td><td>${mPreis(a, a.kurs)}</td><td>${e == null ? "–" : eur(e, nk(e))}${a.gruppe === "Edelmetalle" && e != null ? `<span class="leise">${eur(e / 31.1035, 2)} je Gramm</span>` : ""}</td><td class="${ri(a.tag)}">${pct(a.tag)}</td><td class="${ri(a.mom6)}">${pct(a.mom6)}</td><td class="${ri(a.mom12)}">${pct(a.mom12)}</td></tr>` + (auf ? `<tr class="auf"><td colspan="${matchMedia("(max-width:700px)").matches ? 4 : 7}"><div id="mdetail"></div></td></tr>` : ""); }).join("");
   const a = M.werte.find(x => x.ticker === mz.offen); if (a && $("mdetail")) marktDetail(a);
 }
 function marktDetail(a) {
   const e = a.waehrung ? kursEur(a) : null, reihen = ["Kurs", "50-Tage-Linie", "200-Tage-Linie"].map((name, i) => ({name, farbe: FARBEN[i], werte: schnitt(a.chart, [1, 50, 200][i])}));
   const basis = a.gruppe === "Währungen" ? a.name.split(" / ")[0] : null;
   const text = {"Aufwärtstrend": "Kurs und 50-Tage-Linie liegen über der 200-Tage-Linie.", "Abwärtstrend": "Kurs und 50-Tage-Linie liegen unter der 200-Tage-Linie.", "Uneinheitlich": "Kurs und 50-Tage-Linie liegen auf verschiedenen Seiten der 200-Tage-Linie."}[a.signal];
-  $("mdetail").innerHTML = `<div class="bt" style="margin-top:0"><div><p>${text}${basis ? ` Steigt der Kurs, wird ${basis === "Euro" ? "der Euro" : basis === "US-Dollar" ? "der US-Dollar" : "das Britische Pfund"} stärker.` : ""}</p>${legende(reihen)}<div id="mchart"></div></div><div>
+  $("mdetail").innerHTML = `<div class="bt" style="margin-top:0"><div><p>${a.gruppe === "Kryptowährungen" ? `Schwankt stark: ${pctO(a.vola, 0)} pro Jahr. Auch ein Totalverlust ist möglich. ` : ""}${text}${basis ? ` Steigt der Kurs, wird ${basis === "Euro" ? "der Euro" : basis === "US-Dollar" ? "der US-Dollar" : "das Britische Pfund"} stärker.` : ""}</p>${legende(reihen)}<div id="mchart"></div></div><div>
   ${prognoseHtml(a, Object.entries(M.gruppen[a.gruppe].pruefung), a.gruppe, v => mPreis(a, v))}
-  <div class="kz">${[["In Euro", e == null ? "–" : eur(e, 2)], ...(a.gruppe === "Edelmetalle" && e != null ? [["In Euro je Gramm", eur(e / 31.1035, 2)]] : []), ["6 Monate", pct(a.mom6)], ["12 Monate", pct(a.mom12)], ["Höchster Schlusskurs, 12 Monate", mPreis(a, a.hoch)], ["Tiefster Schlusskurs, 12 Monate", mPreis(a, a.tief)], ["RSI (14 Tage)", num(a.rsi, 0)], ["Schwankung pro Jahr", pctO(a.vola, 0)]].map(([n, v]) => `<div><span>${n}</span>${v}</div>`).join("")}</div></div></div>`;
+  <div class="kz">${[["In Euro", e == null ? "–" : eur(e, nk(e))], ...(a.gruppe === "Edelmetalle" && e != null ? [["In Euro je Gramm", eur(e / 31.1035, 2)]] : []), ["6 Monate", pct(a.mom6)], ["12 Monate", pct(a.mom12)], ["Höchster Schlusskurs, 12 Monate", mPreis(a, a.hoch)], ["Tiefster Schlusskurs, 12 Monate", mPreis(a, a.tief)], ["RSI (14 Tage)", num(a.rsi, 0)], ["Schwankung pro Jahr", pctO(a.vola, 0)]].map(([n, v]) => `<div><span>${n}</span>${v}</div>`).join("")}</div></div></div>`;
   linien($("mchart"), M.tage, reihen, {hoehe: 230, format: v => mPreis(a, v), label: `Kursverlauf ${a.name}, 12 Monate`});
 }
 function marktPruefung() {
   const g = Object.entries(M.gruppen);
   $("mpruefung").innerHTML = `<h2>Setzen sich Trends fort?</h2><p class="breit">Geprüft wurde für jeden Monat der letzten bis zu 25 Jahre, ob der Kurs einen Monat später weiter in Trendrichtung gelaufen war. 50 % entsprechen einem Münzwurf.</p>
   <div class="rahmen"><table style="margin-top:10px"><thead><tr>${["Gruppe", "Aufwärtstrend ging weiter", "Abwärtstrend ging weiter", "Alle Monate gestiegen", "Geprüfte Fälle", "Kursspanne 1 Monat traf", "Kursspanne 3 Monate traf"].map(t => `<th style="padding:8px 12px">${t}</th>`).join("")}</tr></thead><tbody>${g.map(([n, x]) => `<tr><td>${esc(n)}</td><td>${pctO(x.trend.auf.weiter, 0)}</td><td>${pctO(x.trend.ab.weiter, 0)}</td><td>${pctO(x.trend.alle_steigen, 0)}</td><td>${num(x.trend.auf.n + x.trend.ab.n, 0)}</td>${["1 Monat", "3 Monate"].map(h => `<td>${pctO(x.pruefung[h]?.spanne_trifft, 0)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
-  <p class="leise breit" style="margin-top:12px">Kurse bis ${M.stand}. Der Trend beschreibt die Vergangenheit und ist keine Kaufempfehlung. Rohstoffe und Edelmetalle sind Terminkurse in US-Dollar ($) oder US-Cent (¢): Beim Wechsel auf den nächsten Kontrakt können Sprünge entstehen, und Zertifikate, ETCs oder Münzen kosten durch Gebühren und Aufschläge etwas anderes. Die Kursspanne soll in 80 % der Fälle treffen.</p>`;
+  <p class="leise breit" style="margin-top:12px">Kurse bis ${M.stand}. Der Trend beschreibt die Vergangenheit und ist keine Kaufempfehlung. Rohstoffe und Edelmetalle sind Terminkurse in US-Dollar ($) oder US-Cent (¢): Beim Wechsel auf den nächsten Kontrakt können Sprünge entstehen, und Zertifikate, ETCs oder Münzen kosten durch Gebühren und Aufschläge etwas anderes. Die Kursspanne soll in 80 % der Fälle treffen.</p>
+  <p class="leise breit" style="margin-top:8px">Kryptowährungen: Kurse gibt es erst seit 2014 bis 2020, deshalb konnten die Kursspannen nur für wenige Jahre geprüft werden (ab ${M.gruppen["Kryptowährungen"]?.pruefung["1 Woche"]?.von ?? "–"}). Aufgenommen sind nur Coins, die heute groß sind. Viele andere sind wertlos geworden, deshalb sehen die Ergebnisse zu gut aus. Gezeigt werden Kurse von Montag bis Freitag, am Wochenende kann sich der Preis weiter bewegen.</p>`;
 }
 $("mfilter").onclick = e => { const b = e.target.closest("button"); if (b) { mz.gruppe = b.dataset.g; marktListe(); } };
 const mUm = tr => { if (!tr) return; const t = tr.dataset.t; mz.offen = mz.offen === t ? null : t; marktListe(); [...$("mzeilen").querySelectorAll("tr.zeile")].find(x => x.dataset.t === t)?.focus({preventScroll: true}); };
@@ -440,7 +443,8 @@ const gueltig = p => p && typeof p.ticker === "string" && zahl(p.st) && zahl(p.k
 let depot = []; try { depot = JSON.parse(merke.get("depot_positionen", "[]")).filter(gueltig); } catch {}
 const kursEur = a => a && D.fx[a.waehrung] ? a.kurs / D.fx[a.waehrung] : null;
 const eur = (x, n = 0) => x == null ? "–" : num(x, n) + " €";
-const vz = x => (x > 0 ? "+" : "") + eur(x);
+const vz = (x, n = 0) => (x > 0 ? "+" : "") + eur(x, n);
+const klein2 = x => x != null && Math.abs(x) < 100 ? 2 : 0; // kleine Beträge mit Cent
 const runde = x => +x.toPrecision(6);
 function depotSpeichern() { $("dfehler").textContent = merke.set("depot_positionen", JSON.stringify(depot)) ? "" : "Dieser Browser erlaubt kein Speichern. Bitte sichere dein Depot als Datei."; depotZeigen(); }
 function hinweise(p, a, k) {
@@ -453,14 +457,14 @@ function hinweise(p, a, k) {
 function depotZeigen() {
   const z = depot.map((p, i) => { const a = nach[p.ticker], k = kursEur(a); return {p, i, a, k, wert: k == null ? null : p.st * k}; });
   const ok = z.filter(x => x.wert != null), W = ok.reduce((s, x) => s + x.wert, 0), K0 = ok.reduce((s, x) => s + x.p.st * x.p.kauf, 0);
-  $("dpositionen").innerHTML = z.length ? `<table class="positionen"><thead><tr>${["Aktie", "Signal", "Stück", "Kaufkurs €", "Kurs", "Wert", "Gewinn", "Risikomarke €", "Hinweise", ""].map((t, i) => `<th style="padding:8px 12px${i === 8 ? ";text-align:left" : ""}">${t}</th>`).join("")}</tr></thead><tbody>${z.map(({p, i, a, k, wert}) => { const feld = (f, n) => `<td data-l="${n}${f === "st" ? "" : " €"}"><input type="number" min="0.0001" step="any" data-i="${i}" data-f="${f}" value="${p[f]}" aria-label="${n} ${esc(p.ticker)}"></td>`, g = wert == null ? null : wert - p.st * p.kauf, h = a && k != null ? hinweise(p, a, k) : ["Nicht in der Auswertung. Kürzel in watchlist.txt ergänzen und neu starten."];
-    return `<tr><td><b>${esc(zeig(p.ticker))}</b><span class="name">${a?.gruppe ? "in Unzen" : esc(a?.name ?? "")}</span></td><td>${a ? sig(a.signal) : "–"}</td>${feld("st", "Stück")}${feld("kauf", "Kaufkurs")}<td data-l="Kurs">${eur(k, 2)}</td><td data-l="Wert">${eur(wert)}</td><td data-l="Gewinn" class="${ri(g)}">${g == null ? "–" : vz(g)}<br>${g == null ? "" : pct(k / p.kauf - 1)}</td>${feld("stop", "Risikomarke")}<td class="hinweise" data-l="Hinweise">${h.length ? h.map(esc).join("<br>") : "–"}</td><td><button data-weg="${i}" aria-label="${esc(p.ticker)} entfernen">Entfernen</button></td></tr>`; }).join("")}</tbody></table>` : `<p style="margin-top:6px">Noch keine Positionen. Trage unten deine erste Aktie ein.</p>`;
+  $("dpositionen").innerHTML = z.length ? `<table class="positionen"><thead><tr>${["Aktie", "Signal", "Stück", "Kaufkurs €", "Kurs", "Wert", "Gewinn", "Risikomarke €", "Hinweise", ""].map((t, i) => `<th style="padding:8px 12px${i === 8 ? ";text-align:left" : ""}">${t}</th>`).join("")}</tr></thead><tbody>${z.map(({p, i, a, k, wert}) => { const feld = (f, n) => `<td data-l="${n}${f === "st" ? "" : " €"}"><input type="number" min="0.00000001" step="any" data-i="${i}" data-f="${f}" value="${p[f]}" aria-label="${n} ${esc(p.ticker)}"></td>`, g = wert == null ? null : wert - p.st * p.kauf, h = a && k != null ? hinweise(p, a, k) : ["Nicht in der Auswertung. Kürzel in watchlist.txt ergänzen und neu starten."];
+    return `<tr><td><b>${esc(zeig(p.ticker))}</b><span class="name">${a?.gruppe === "Edelmetalle" ? "in Unzen" : a?.gruppe ? esc(a.einheit) : esc(a?.name ?? "")}</span></td><td>${a ? sig(a.signal) : "–"}</td>${feld("st", "Stück")}${feld("kauf", "Kaufkurs")}<td data-l="Kurs">${eur(k, nk(k))}</td><td data-l="Wert">${eur(wert, klein2(wert))}</td><td data-l="Gewinn" class="${ri(g)}">${g == null ? "–" : vz(g, klein2(g))}<br>${g == null ? "" : pct(k / p.kauf - 1)}</td>${feld("stop", "Risikomarke")}<td class="hinweise" data-l="Hinweise">${h.length ? h.map(esc).join("<br>") : "–"}</td><td><button data-weg="${i}" aria-label="${esc(p.ticker)} entfernen">Entfernen</button></td></tr>`; }).join("")}</tbody></table>` : `<p style="margin-top:6px">Noch keine Positionen. Trage unten deine erste Aktie ein.</p>`;
   const risiko = ok.reduce((s, x) => s + x.p.st * Math.max(0, x.k - x.p.stop), 0);
   $("duebersicht").innerHTML = `<h2>Mein Depot</h2>${W ? `<div class="kacheln"><div><span>Wert</span><b>${eur(W)}</b></div><div><span>Gewinn seit Kauf</span><b class="${ri(W - K0)}">${vz(W - K0)}</b> ${pct(W / K0 - 1)}</div><div><span>Verlust, wenn alle Risikomarken erreicht werden</span><b>${eur(risiko)}</b> ${pctO(risiko / W)}</div></div><p class="leise" style="margin-top:8px">Kurse bis ${D.stand}. Dividenden, Gebühren und Steuern sind nicht enthalten.</p>` : `<p class="breit">Trage deine Aktien ein. Du siehst dann Gewinn und Verlust, geänderte Signale, anstehende Quartalszahlen und Klumpenrisiken.</p>`}`;
   klumpen(ok, W);
 }
-// Edelmetalle mit Namen statt Yahoo-Kürzel zeigen
-const zeig = t => t.endsWith("=F") ? nach[t]?.name ?? t : t;
+// Edelmetalle und Krypto mit Namen statt Yahoo-Kürzel zeigen
+const zeig = t => nach[t]?.gruppe ? nach[t].name : t;
 const kIdx = Object.fromEntries(D.korr.namen.map((n, i) => [n, i]));
 const korr = (x, y) => { if (x === y) return 1; const i = kIdx[x], j = kIdx[y], v = D.korr.werte[Math.max(i, j)]?.[Math.min(i, j)]; return v == null ? null : v / 100; };
 function klumpen(ok, W) {
@@ -484,12 +488,12 @@ function klumpen(ok, W) {
 $("dliste").innerHTML = handelbar.map(a => `<option value="${esc(a.ticker)}">${esc(a.name)}</option>`).join("");
 $("dneu").onsubmit = e => { e.preventDefault(); const f = e.target.elements, q = f.ticker.value.trim().toLowerCase();
   const treffer = handelbar.filter(a => a.ticker.toLowerCase() === q || a.name.toLowerCase() === q), a = treffer[0] ?? (l => l.length === 1 ? l[0] : null)(handelbar.filter(a => a.name.toLowerCase().includes(q)));
-  if (!a) { $("dfehler").textContent = "Diese Aktie wurde nicht eindeutig gefunden. Wähle ein Kürzel aus der Liste oder ergänze es in watchlist.txt."; return; }
+  if (!a) { $("dfehler").textContent = "Dieser Wert wurde nicht eindeutig gefunden. Wähle ein Kürzel aus der Liste oder ergänze es in watchlist.txt."; return; }
   const k = kursEur(a), st = +f.st.value, kauf = +f.kauf.value, stop = +f.stop.value || (k != null && a.plan ? runde(a.plan.stop / D.fx[a.waehrung]) : runde(kauf * .9)), p = {ticker: a.ticker, st, kauf, stop, signal: a.signal};
   if (!gueltig(p)) { $("dfehler").textContent = "Stück und Kaufkurs müssen größer als null sein."; return; }
   depot.push(p); e.target.reset(); depotSpeichern(); };
 $("dpositionen").onchange = e => { const {i, f} = e.target.dataset; if (f == null) return; const v = +e.target.value; if (zahl(v)) depot[i][f] = v; depotSpeichern(); };
-$("dpositionen").onclick = e => { const i = e.target.dataset.weg; if (i == null || !confirm(`${depot[i].ticker} aus dem Depot entfernen?`)) return; depot.splice(i, 1); depotSpeichern(); };
+$("dpositionen").onclick = e => { const i = e.target.dataset.weg; if (i == null || !confirm(`${zeig(depot[i].ticker)} aus dem Depot entfernen?`)) return; depot.splice(i, 1); depotSpeichern(); };
 $("dsichern").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(depot, null, 1)], {type: "application/json"})); a.download = "depot-sicherung.json"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
 $("dladen").onclick = () => $("ddatei").click();
 $("ddatei").onchange = async e => { const d = e.target.files[0]; e.target.value = ""; if (!d) return;

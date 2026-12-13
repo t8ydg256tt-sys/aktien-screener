@@ -27,7 +27,7 @@ def test_auswertung_auch_bei_fehlendem_wert():
     c.columns = list(M.WERTE)
     c["GC=F"] = np.nan
     e = M.werte_aus({"Close": c, "High": c * 1.01, "Low": c * 0.99}, c["SI=F"], CFG)
-    assert len(e["werte"]) == len(M.WERTE) - 1 and set(e["gruppen"]) == {"Edelmetalle", "Rohstoffe", "Währungen"}
+    assert len(e["werte"]) == len(M.WERTE) - 1 and set(e["gruppen"]) == {"Edelmetalle", "Rohstoffe", "Währungen", M.KRYPTO}
     json.dumps(e)
 
 

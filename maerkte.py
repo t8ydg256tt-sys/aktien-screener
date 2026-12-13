@@ -1,9 +1,12 @@
-"""Edelmetalle, Rohstoffe und Währungen: Trend, Kursspanne und Saison, getrennt von den Aktien."""
+"""Edelmetalle, Rohstoffe, Währungen und Kryptowährungen: Trend, Kursspanne und Saison, getrennt von den Aktien."""
 import numpy as np
 import pandas as pd
 
 import analyse as an
 import prognose
+
+KRYPTO = "Kryptowährungen"
+DEPOT_GRUPPEN = ("Edelmetalle", KRYPTO)  # lassen sich ins Depot eintragen
 
 # Kürzel: (Name, Gruppe, Einheit). Weitere Yahoo-Kürzel lassen sich hier ergänzen.
 WERTE = {
@@ -33,13 +36,27 @@ WERTE = {
     "GBPUSD=X": ("Britisches Pfund / US-Dollar", "Währungen", "USD"),
     "JPY=X": ("US-Dollar / Japanischer Yen", "Währungen", "JPY"),
     "CHF=X": ("US-Dollar / Schweizer Franken", "Währungen", "CHF"),
+    "BTC-USD": ("Bitcoin", KRYPTO, "BTC"),
+    "ETH-USD": ("Ethereum", KRYPTO, "ETH"),
+    "BNB-USD": ("BNB", KRYPTO, "BNB"),
+    "XRP-USD": ("XRP (Ripple)", KRYPTO, "XRP"),
+    "SOL-USD": ("Solana", KRYPTO, "SOL"),
+    "ADA-USD": ("Cardano", KRYPTO, "ADA"),
+    "DOGE-USD": ("Dogecoin", KRYPTO, "DOGE"),
+    "TRX-USD": ("TRON", KRYPTO, "TRX"),
+    "LTC-USD": ("Litecoin", KRYPTO, "LTC"),
+    "LINK-USD": ("Chainlink", KRYPTO, "LINK"),
+    "BCH-USD": ("Bitcoin Cash", KRYPTO, "BCH"),
+    "AVAX-USD": ("Avalanche", KRYPTO, "AVAX"),
+    "DOT-USD": ("Polkadot", KRYPTO, "DOT"),
+    "XLM-USD": ("Stellar", KRYPTO, "XLM"),
 }
 IN_CENT = {"ZW=F", "ZC=F", "ZS=F", "KC=F", "SB=F"}
 AUF, AB, UNKLAR = "Aufwärtstrend", "Abwärtstrend", "Uneinheitlich"
 
 
 def bereinige(k: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
-    """Entfernt Wochenendwerte und offensichtliche Fehlkurse der Währungen bei Yahoo.
+    """Entfernt Wochenendwerte (auch bei Krypto, damit alle Werte vergleichbar sind) und offensichtliche Fehlkurse der Währungen bei Yahoo.
 
     Ein Fehlkurs weicht einen Tag lang über 5 % ab, während Vortag und Folgetag nah beieinander
     liegen. Dauerhafte Sprünge wie beim Franken 2015 bleiben erhalten. Vor 2004 sind die
